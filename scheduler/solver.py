@@ -126,6 +126,15 @@ def schedule_day(d: date, chosen: List[Site], prefs: Dict[str, Any],
         items.append(_item(site, leg, start_site, end_site))
         prev, cursor = site, end_site
 
+    # 兜底：一天结束时还没吃午饭（例如最后一个点跨过了饭点），补在末尾并标注偏晚
+    if meal and not lunch_done:
+        lunch_start = later(cursor, to_time(LUNCH_FROM))
+        lunch_end = add_min(lunch_start, meal.duration_min)
+        if lunch_end <= (end_t or lunch_end):
+            items.append(_item(meal, travel_leg(prev, meal), lunch_start, lunch_end,
+                               note="午餐（偏晚）"))
+            lunch_done = True
+
     return {"items": items, "lunch": lunch_done}
 
 

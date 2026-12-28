@@ -89,9 +89,12 @@ python -m scheduler.plan --demo                 # 演示：2027-01-15~17 洛阳 
 python -m scheduler.plan --demo --offline       # 不调 LLM，只用规则解析
 python -m scheduler.plan --json --demo --offline
 
-# 8. Web 入口（M4 完成后可用）
-python app.py
+# 8. Web 入口（M4）：零依赖，浏览器里实测「生成 → 重规划 → 确认 / 回滚」
+python app.py                 # 打开 http://127.0.0.1:8000
+python app.py --port 8080
 ```
+
+Web 入口与全部命令行工具只用 Python 标准库；`requirements.txt` 里的第三方包为可选项（Gradio 版本未启用，原因见 [docs/notes.md](docs/notes.md) M4 记录）。
 
 密钥统一通过环境变量注入（`.env` 已在 `.gitignore` 中排除），仓库不含任何 Key：
 
@@ -114,7 +117,7 @@ AMAP_KEY=
 | M1 数据层与工具层 | 2026-12-30 | 已完成：37 条候选，35 条有门票数据（17 条经官网/政府核实），2 条未核实 |
 | M2 偏好解析与澄清 | 2027-01-02 | 已完成：规则 + LLM 双层解析、Schema 校验、模糊项量化与追问，10 条用例（含 2 条对抗）见 [tests/test_parser.md](tests/test_parser.md) |
 | M3 排程引擎 | 2027-01-04 | 已完成：CSP 约束建模 + 最佳优先启发式 + 回溯修复，输出逐日时间轴、预算表与约束校验，6 组场景见 [tests/test_scheduler.md](tests/test_scheduler.md) |
-| M4 重规划与输出 | 2027-01-06 | 待开始 |
+| M4 重规划与输出 | 2027-01-06 | 已完成：四类触发（天气/闭馆/超支/加点）+ 新旧方案差异对比 + 确认与回滚 + 记忆层落库；Web 入口零依赖可跑，见 [tests/test_replan.md](tests/test_replan.md) |
 | M5 验证与测试 | 2027-01-08 | 待开始 |
 | M6 报告与交付 | 2027-01-10 | 待开始 |
 
