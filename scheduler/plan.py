@@ -1,0 +1,199 @@
+# -*- coding: utf-8 -*-
+"""M3 入口：偏好 JSON → 排程 → 预算 → 校验 → 行程单 Markdown。
+
+    python -m scheduler.plan --demo                # 演示：2027-01-15~17 洛阳 3 天
+    python -m scheduler.plan --demo --offline      # 不调 LLM，走规则解析
+    python -m scheduler.plan --text "2027年3月6-8日洛阳，想去龙门石窟" --offline
+    python -m scheduler.plan --prefs prefs.json
+"""
+import argparse
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from .budget import estimate
+from .rules import validate_plan
+from .solver import solve
+
+ROOT = Path(__file__).resolve().parent.parent
+DEMO_TEXT = "2027年1月15-17日去洛阳玩3天，预算2000，带小孩，想去龙门石窟，别太累"
+
+PACE_LABEL = {
+    "relaxed": "轻松（每天 1 个主景点 + 1 个顺路点）",
+    "normal": "常规（每天 2–3 个景点）",
+    "packed": "紧凑（尽量多塞，注意体力）",
+}
+
+
+def build(text: str = "", prefs: Optional[Dict[str, Any]] = None,
+          offline: bool = False) -> Dict[str, Any]:
+    """解析 + 澄清 + 排程 + 预算 + 校验。返回 dict，出错时带 error 与待追问。"""
+    questions = []
+    source = "prefs.json"
+    if prefs is None:
+        from agent.clarify import run as clarify_run
+        res = clarify_run(text, use_llm=not offline)
+        prefs, questions, source = res["prefs"], res["questions"], res["source"]
+    out: Dict[str, Any] = {"source": source, "prefs": prefs, "questions": questions}
+    try:
+        plan = solve(prefs)
+    except ValueError as exc:
+        out["error"] = str(exc)
+        return out
+    budget = estimate(plan, prefs)
+    out.update({"plan": plan, "budget": budget,
+                "violations": validate_plan(plan, budget, prefs)})
+    return out
+
+
+def render_markdown(result: Dict[str, Any]) -> str:
+    prefs, plan = result["prefs"], result["plan"]
+    budget, violations = result["budget"], result["violations"]
+    L = [f"# {plan.city} {plan.days} 日行程单", ""]
+    L.append(f"- **日期**：{plan.start_date} ~ {plan.end_date}")
+    L.append(f"- **节奏**：{PACE_LABEL.get(plan.pace, plan.pace)}")
+    L.append(f"- **偏好**：{'、'.join(prefs.get('preferences') or ['未指定'])}")
+    budget_text = f"{prefs['budget_total']:.0f} 元" if prefs.get("budget_total") else "未给"
+    L.append(f"- **预算**：{budget_text}（已知花费 {budget['total_known']:.0f} 元）")
+    if prefs.get("must_visit"):
+        L.append(f"- **必去**：{'、'.join(prefs['must_visit'])}")
+    if prefs.get("avoid"):
+        L.append(f"- **避开**：{'、'.join(prefs['avoid'])}")
+    L.append("")
+
+    for idx, dp in enumerate(plan.day_plans, start=1):
+        L.append(f"## 第 {idx} 天 · {dp.date}（{dp.weekday}）")
+        L.append("")
+        if not dp.items:
+            L.append("（当日无可排入景点，建议改为自由活动）")
+            L.append("")
+            continue
+        L.append("| 时间 | 安排 | 通勤 | 门票 | 备注 |")
+        L.append("|---|---|---|---|---|")
+        for it in dp.items:
+            travel = "首站" if it["travel_min_before"] == 0 else \
+                f"{it['travel_min_before']} 分钟" + ("（估算）" if it["travel_estimated"] else "")
+            notes = []
+            if it.get("note"):
+                notes.append(it["note"])
+            if it["need_reserve"]:
+                notes.append("需预约")
+            if it["open_unknown"]:
+                notes.append("开放时间未核实")
+            if it["category"] == "景点":
+                if it["price"] is None:
+                    notes.append("门票未核实")
+                elif not it["verified"]:
+                    notes.append("门票来源待核实")
+            if it["tags"]:
+                notes.append("/".join(it["tags"]))
+            L.append(f"| {it['start']}–{it['end']} | {it['name']} | {travel} | "
+                     f"{it['price_text']} | {'；'.join(notes)} |")
+        L.append("")
+        L.append(f"当日门票合计 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}")
+        if dp.notes:
+            L.append("")
+            L.append("今日闭馆未排：" + "；".join(dp.notes))
+        L.append("")
+
+    L.append("## 预算核算")
+    L.append("")
+    L.append("| 项目 | 金额 | 说明 |")
+    L.append("|---|---|---|")
+    L.append(f"| 门票 | {budget['tickets']['known']:.0f} 元 | "
+             f"{len(budget['tickets']['items'])} 个景点，"
+             f"{len(budget['tickets']['unknown'])} 项未核实 |")
+    L.append(f"| 餐饮 | {budget['meals']['amount']:.0f} 元 | "
+             f"{budget['meals']['count']} 餐 × {budget['persons']} 人 × "
+             f"{budget['meals']['per_person']:.0f} 元（估算） |")
+    L.append(f"| 市内交通 | {budget['transport']['amount']:.0f} 元 | "
+             f"{budget['transport']['legs']} 段 × {budget['transport']['per_leg']:.0f} 元（估算） |")
+    L.append(f"| **已知合计** | **{budget['total_known']:.0f} 元** | "
+             f"{'预算内，余 %.0f 元' % budget['remaining'] if budget['within'] else ('超预算 %.0f 元' % -budget['remaining']) if budget['within'] is False else '未设预算上限'} |")
+    L.append("")
+    for note in budget["notes"]:
+        L.append(f"- {note}")
+    L.append("")
+
+    L.append("## 约束校验")
+    L.append("")
+    hard = [v for v in violations if v.level == "硬约束"]
+    L.append(f"- 硬约束违反：{len(hard)} 项" + ("（见下）" if hard else "（全部通过）"))
+    for v in violations:
+        where = f"（{v.day}）" if v.day else ""
+        L.append(f"- [{v.level}] {v.message}{where}")
+    L.append("")
+
+    if plan.dropped:
+        L.append("## 已排除的候选")
+        L.append("")
+        for d in plan.dropped:
+            L.append(f"- {d['name']}：{d['reason']}")
+        L.append("")
+    if plan.warnings:
+        L.append("## 排程提示")
+        L.append("")
+        for w in plan.warnings:
+            L.append(f"- {w}")
+        L.append("")
+
+    L.append("## 数据来源说明")
+    L.append("")
+    L.append("- 门票、开放时间、闭馆日：`data/verify_*.csv` 人工核录（`verified=1` 表示已比对官网/政府页），"
+             "未核实的字段在表中写「未核实」，不做估算。")
+    L.append("- 通勤时长：未配置高德 Key 时按同城 25 分钟保守估算，表中标注「估算」。")
+    L.append("- 餐饮与市内交通金额：可替换的估算参数，见 `scheduler/budget.py`。")
+    L.append("- 本行程单由排程器生成，价格与开放时间不参与生成，只做引用。")
+    return "\n".join(L)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="M3 排程引擎：偏好 → 逐日行程单")
+    ap.add_argument("--text", default="", help="用户输入，如「2027年1月15-17日洛阳3天」")
+    ap.add_argument("--demo", action="store_true", help="使用固定演示输入")
+    ap.add_argument("--prefs", default="", help="直接读取偏好 JSON 文件")
+    ap.add_argument("--offline", action="store_true", help="不调 LLM，只用规则解析")
+    ap.add_argument("--json", action="store_true", help="输出 JSON 而不是行程单")
+    ap.add_argument("--out", default="", help="行程单输出路径")
+    args = ap.parse_args()
+
+    prefs = None
+    if args.prefs:
+        prefs = json.loads(Path(args.prefs).read_text(encoding="utf-8"))
+    text = args.text or DEMO_TEXT
+    if args.demo or args.text or not args.prefs:
+        print(f"输入：{text}\n")
+
+    result = build(text=text, prefs=prefs, offline=args.offline)
+
+    if args.json:
+        payload = {"source": result["source"], "prefs": result["prefs"]}
+        if "plan" in result:
+            payload.update({
+                "plan": result["plan"].to_dict(), "budget": result["budget"],
+                "violations": [v.to_dict() for v in result["violations"]],
+            })
+        payload["questions"] = result.get("questions", [])
+        if "error" in result:
+            payload["error"] = result["error"]
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+
+    if "error" in result:
+        print("无法排程：" + result["error"])
+        for q in result.get("questions", []):
+            print("  待确认：" + q)
+        return
+
+    md = render_markdown(result)
+    print(md)
+    plan = result["plan"]
+    out = Path(args.out) if args.out else \
+        ROOT / "export" / f"行程单-{plan.city_id}-{plan.start_date}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md, encoding="utf-8")
+    print(f"\n已写入：{out}")
+
+
+if __name__ == "__main__":
+    main()

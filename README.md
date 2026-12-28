@@ -84,7 +84,12 @@ python -m agent.parser "洛阳3天，预算2000，带小孩" --offline
 # 6. 模糊表述澄清（M2）：「别太累 / 下周 / 随便逛逛」量化并二次确认
 python -m agent.clarify "下周去洛阳，别太累，随便逛逛" --offline
 
-# 7. Web 入口（M4 完成后可用）
+# 7. 排程引擎（M3）：偏好 → 逐日时间轴 + 预算核算 + 约束校验
+python -m scheduler.plan --demo                 # 演示：2027-01-15~17 洛阳 3 天
+python -m scheduler.plan --demo --offline       # 不调 LLM，只用规则解析
+python -m scheduler.plan --json --demo --offline
+
+# 8. Web 入口（M4 完成后可用）
 python app.py
 ```
 
@@ -108,7 +113,7 @@ AMAP_KEY=
 | M0 骨架与架构 | 2026-12-28 | 已完成 |
 | M1 数据层与工具层 | 2026-12-30 | 已完成：37 条候选，35 条有门票数据（17 条经官网/政府核实），2 条未核实 |
 | M2 偏好解析与澄清 | 2027-01-02 | 已完成：规则 + LLM 双层解析、Schema 校验、模糊项量化与追问，10 条用例（含 2 条对抗）见 [tests/test_parser.md](tests/test_parser.md) |
-| M3 排程引擎 | 2027-01-04 | 待开始 |
+| M3 排程引擎 | 2027-01-04 | 已完成：CSP 约束建模 + 最佳优先启发式 + 回溯修复，输出逐日时间轴、预算表与约束校验，6 组场景见 [tests/test_scheduler.md](tests/test_scheduler.md) |
 | M4 重规划与输出 | 2027-01-06 | 待开始 |
 | M5 验证与测试 | 2027-01-08 | 待开始 |
 | M6 报告与交付 | 2027-01-10 | 待开始 |
