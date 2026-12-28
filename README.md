@@ -61,7 +61,31 @@ app.py          Web 入口（Gradio），供评审在线实测
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python app.py          # 启动 Web 入口（M4 完成后可用）
+
+# 1. 生成人工核录表（门票/开放时间逐条到官网核对）
+python -m tools.make_verify_sheet --all
+
+# 2. 采集 POI：有高德 Key 则走接口回填坐标，无 Key 可先建离线骨架
+python -m tools.fetch_pois --all            # 需要 AMAP_KEY
+python -m tools.fetch_pois --all --offline  # 无 Key 时
+
+# 3. 把核录表写回数据库
+python -m tools.import_verify --city luoyang
+python -m tools.import_verify --city nanjing
+
+# 4. 查看候选清单（含核验状态）
+python -m tools.demo --city luoyang
+python -m tools.demo --city nanjing --tag 室内
+
+# 5. 偏好解析（M2）：自然语言 → 结构化偏好 JSON（缺字段标 missing，模糊项标 ambiguous）
+python -m agent.parser --demo                          # 演示输入：2027-01-15~17 洛阳 3 天
+python -m agent.parser "洛阳3天，预算2000，带小孩" --offline
+
+# 6. 模糊表述澄清（M2）：「别太累 / 下周 / 随便逛逛」量化并二次确认
+python -m agent.clarify "下周去洛阳，别太累，随便逛逛" --offline
+
+# 7. Web 入口（M4 完成后可用）
+python app.py
 ```
 
 密钥统一通过环境变量注入（`.env` 已在 `.gitignore` 中排除），仓库不含任何 Key：
@@ -82,8 +106,8 @@ AMAP_KEY=
 | 里程碑 | 计划日期 | 状态 |
 |---|---|---|
 | M0 骨架与架构 | 2026-12-28 | 已完成 |
-| M1 数据层与工具层 | 2026-12-30 | 进行中 |
-| M2 偏好解析与澄清 | 2027-01-02 | 待开始 |
+| M1 数据层与工具层 | 2026-12-30 | 已完成：37 条候选，35 条有门票数据（17 条经官网/政府核实），2 条未核实 |
+| M2 偏好解析与澄清 | 2027-01-02 | 已完成：规则 + LLM 双层解析、Schema 校验、模糊项量化与追问，10 条用例（含 2 条对抗）见 [tests/test_parser.md](tests/test_parser.md) |
 | M3 排程引擎 | 2027-01-04 | 待开始 |
 | M4 重规划与输出 | 2027-01-06 | 待开始 |
 | M5 验证与测试 | 2027-01-08 | 待开始 |
