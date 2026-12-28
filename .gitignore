@@ -1,0 +1,24 @@
+# 环境与密钥
+.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 数据与产物
+data/raw/
+*.db
+*.sqlite
+output/
+*.pdf
+*.log
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store

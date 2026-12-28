@@ -1,0 +1,6 @@
+gradio==4.44.0
+requests==2.32.3
+python-dotenv==1.0.1
+jsonschema==4.23.0
+openai==1.51.0
+pandas==2.2.3
