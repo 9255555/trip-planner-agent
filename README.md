@@ -92,6 +92,9 @@ python -m scheduler.plan --json --demo --offline
 # 8. Web 入口（M4）：零依赖，浏览器里实测「生成 → 重规划 → 确认 / 回滚」
 python app.py                 # 打开 http://127.0.0.1:8000
 python app.py --port 8080
+
+# 9. 量化评估（M5）：4 项指标一次跑完，输出报告用的 markdown 表
+python -m tools.eval --with-llm
 ```
 
 Web 入口与全部命令行工具只用 Python 标准库；`requirements.txt` 里的第三方包为可选项（Gradio 版本未启用，原因见 [docs/notes.md](docs/notes.md) M4 记录）。
@@ -118,7 +121,7 @@ AMAP_KEY=
 | M2 偏好解析与澄清 | 2027-01-02 | 已完成：规则 + LLM 双层解析、Schema 校验、模糊项量化与追问，10 条用例（含 2 条对抗）见 [tests/test_parser.md](tests/test_parser.md) |
 | M3 排程引擎 | 2027-01-04 | 已完成：CSP 约束建模 + 最佳优先启发式 + 回溯修复，输出逐日时间轴、预算表与约束校验，6 组场景见 [tests/test_scheduler.md](tests/test_scheduler.md) |
 | M4 重规划与输出 | 2027-01-06 | 已完成：四类触发（天气/闭馆/超支/加点）+ 新旧方案差异对比 + 确认与回滚 + 记忆层落库；Web 入口零依赖可跑，见 [tests/test_replan.md](tests/test_replan.md) |
-| M5 验证与测试 | 2027-01-08 | 待开始 |
+| M5 验证与测试 | 2027-01-08 | 已完成：35 条用例（正常 26/边界 6/对抗 3）+ 4 项量化指标 + 5 个失败案例闭环，见 [tests/test_summary.md](tests/test_summary.md) |
 | M6 报告与交付 | 2027-01-10 | 待开始 |
 
 ## 八、AI 工具使用声明

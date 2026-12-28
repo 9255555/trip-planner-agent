@@ -46,6 +46,16 @@ def build(text: str = "", prefs: Optional[Dict[str, Any]] = None,
     return out
 
 
+def source_cell(item: Dict[str, Any]) -> str:
+    """来源列：域名 + 获取日期（完整 URL 见数据来源说明与数据库 source_url 字段）。"""
+    url = (item.get("source_url") or "").strip()
+    when = (item.get("fetched_at") or "")[:10]
+    if not url:
+        return "未填来源" + (f"（{when}）" if when else "")
+    host = url.split("//")[-1].split("/")[0]
+    return f"{host}（{when}）" if when else host
+
+
 def render_markdown(result: Dict[str, Any]) -> str:
     prefs, plan = result["prefs"], result["plan"]
     budget, violations = result["budget"], result["violations"]
@@ -68,8 +78,8 @@ def render_markdown(result: Dict[str, Any]) -> str:
             L.append("（当日无可排入景点，建议改为自由活动）")
             L.append("")
             continue
-        L.append("| 时间 | 安排 | 通勤 | 门票 | 备注 |")
-        L.append("|---|---|---|---|---|")
+        L.append("| 时间 | 安排 | 通勤 | 门票 | 来源（获取时间） | 备注 |")
+        L.append("|---|---|---|---|---|---|")
         for it in dp.items:
             travel = "首站" if it["travel_min_before"] == 0 else \
                 f"{it['travel_min_before']} 分钟" + ("（估算）" if it["travel_estimated"] else "")
@@ -88,7 +98,7 @@ def render_markdown(result: Dict[str, Any]) -> str:
             if it["tags"]:
                 notes.append("/".join(it["tags"]))
             L.append(f"| {it['start']}–{it['end']} | {it['name']} | {travel} | "
-                     f"{it['price_text']} | {'；'.join(notes)} |")
+                     f"{it['price_text']} | {source_cell(it)} | {'；'.join(notes)} |")
         L.append("")
         L.append(f"当日门票合计 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}")
         if dp.notes:
@@ -140,10 +150,14 @@ def render_markdown(result: Dict[str, Any]) -> str:
     L.append("## 数据来源说明")
     L.append("")
     L.append("- 门票、开放时间、闭馆日：`data/verify_*.csv` 人工核录（`verified=1` 表示已比对官网/政府页），"
+             "每行「来源（获取时间）」列即该 POI 的 `source_url` 域名与 `fetched_at`；"
              "未核实的字段在表中写「未核实」，不做估算。")
     L.append("- 通勤时长：未配置高德 Key 时按同城 25 分钟保守估算，表中标注「估算」。")
     L.append("- 餐饮与市内交通金额：可替换的估算参数，见 `scheduler/budget.py`。")
     L.append("- 本行程单由排程器生成，价格与开放时间不参与生成，只做引用。")
+    L.append("")
+    L.append("> **AI 生成，仅供参考**：本行程单由智能体自动生成，价格与开放时间为人工核录数据"
+             "（未核实项已显式标注），出行前请以官方渠道实时信息为准。")
     return "\n".join(L)
 
 

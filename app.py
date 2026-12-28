@@ -18,7 +18,7 @@ from typing import Any, Dict, List
 from agent import memory
 from agent.replan import KIND_LABEL, Trigger, auto_detect, replan
 from scheduler.budget import estimate
-from scheduler.plan import DEMO_TEXT, PACE_LABEL, build, render_markdown
+from scheduler.plan import DEMO_TEXT, PACE_LABEL, build, render_markdown, source_cell
 from scheduler.rules import validate_plan
 from scheduler.solver import load_sites
 from tools import db
@@ -80,7 +80,8 @@ def _plan_html() -> str:
         if not dp.items:
             out.append("<p class='muted'>当日无可排入景点</p>")
             continue
-        out.append("<table><tr><th>时间</th><th>安排</th><th>通勤</th><th>门票</th><th>备注</th></tr>")
+        out.append("<table><tr><th>时间</th><th>安排</th><th>通勤</th><th>门票</th>"
+                   "<th>来源（获取时间）</th><th>备注</th></tr>")
         for it in dp.items:
             travel = "首站" if it["travel_min_before"] == 0 else \
                 f"{it['travel_min_before']} 分钟" + ("（估算）" if it["travel_estimated"] else "")
@@ -99,7 +100,8 @@ def _plan_html() -> str:
             out.append(f"<tr><td>{_esc(it['start'])}–{_esc(it['end'])}</td><td>{_esc(it['name'])}"
                        f"<div class='muted'><span class='tag'>{_esc(it['category'])}</span>"
                        f"{_esc('/'.join(it['tags']))}</div></td><td>{_esc(travel)}</td>"
-                       f"<td>{_esc(it['price_text'])}</td><td>{_esc('；'.join(notes))}</td></tr>")
+                       f"<td>{_esc(it['price_text'])}</td><td class='muted'>{_esc(source_cell(it))}</td>"
+                       f"<td>{_esc('；'.join(notes))}</td></tr>")
         out.append("</table>")
         out.append(f"<p class='muted'>当日门票 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}</p>")
 
@@ -204,7 +206,7 @@ def page(extra: str = "") -> str:
   <button class="primary">生成行程</button>
 </form>
 {extra}{_plan_html()}{_replan_form_html()}{_pending_html()}{undo}
-<p class="muted">价格与开放时间只来自核录数据，缺失显示「未核实」；通勤未配高德 Key 时为估算值。</p>
+<p class="muted">AI 生成，仅供参考。价格与开放时间只来自核录数据，缺失显示「未核实」；通勤未配高德 Key 时为估算值；出行前请以官方渠道实时信息为准。</p>
 </body></html>"""
 
 

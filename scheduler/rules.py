@@ -75,6 +75,7 @@ class Site:
     need_reserve: int = 0
     verified: int = 0
     source_url: str = ""
+    fetched_at: str = ""
     lat: Optional[float] = None
     lng: Optional[float] = None
 
@@ -88,7 +89,7 @@ class Site:
             intensity=row["intensity"] or 2, price=row["price"],
             price_note=row["price_note"] or "", need_reserve=row["need_reserve"] or 0,
             verified=row["verified"] or 0, source_url=row["source_url"] or "",
-            lat=row["lat"], lng=row["lng"])
+            fetched_at=row["fetched_at"] or "", lat=row["lat"], lng=row["lng"])
 
     def price_text(self) -> str:
         if self.price is None:
