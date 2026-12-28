@@ -11,6 +11,7 @@
 """
 import argparse
 import json
+import time
 from pathlib import Path
 
 from . import db
@@ -26,7 +27,7 @@ def load_keywords(city_id: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def build_poi(city_id: str, item: dict, idx: int, online: bool) -> Poi:
+def build_poi(city_id: str, item: dict, idx: int, online: bool, conn=None) -> Poi:
     name = item["keyword"]
     poi_id = f"{city_id}-{idx:02d}"
     meta = SourceMeta(source_url="", fetched_at=now_iso(), verified=0)
@@ -44,14 +45,23 @@ def build_poi(city_id: str, item: dict, idx: int, online: bool) -> Poi:
 
     from . import amap
     res = amap.search_poi(name, CITIES[city_id])
+    time.sleep(0.6)                      # 个人 Key 有 QPS 限制，串行节流
     if not res.ok:
         print(f"  [跳过] {name}：{res.error}")
+        db.log_fetch(conn, "poi", poi_id, "", "error", res.error)
         return poi
+
     d = res.data
-    poi.name = d.get("name") or name
+    # 名称保持关键词不变：name 是核录数据（verify_*.csv）的匹配锚点，
+    # 让高德名称覆盖它会导致核录表对不上、餐饮被写成"博物馆"这类错误。
+    # 坐标来源只写进 fetch_log，不占用 poi.source_url——那个字段留给核录的门票/开放时间来源。
     poi.address = d.get("address")
     poi.lat, poi.lng = d.get("lat"), d.get("lng")
-    poi.meta.source_url = res.meta.get("source_url", "")
+    amap_name = d.get("name") or name
+    note = "" if amap_name == name else f"高德名称：{amap_name}"
+    db.log_fetch(conn, "poi", poi_id, poi.meta.source_url, "ok", note)
+    if note:
+        print(f"  [名称差异] {name} ↔ {amap_name}（保留关键词名，写日志）")
     return poi
 
 
@@ -61,7 +71,7 @@ def run(city_id: str, offline: bool) -> None:
     with db.connect() as conn:
         db.upsert_city(conn, city_id, cfg["city"])
         for i, item in enumerate(cfg["items"], start=1):
-            poi = build_poi(city_id, item, i, online=not offline)
+            poi = build_poi(city_id, item, i, online=not offline, conn=conn)
             db.upsert_poi(conn, poi)
             flag = "离线骨架" if offline else ("已回填坐标" if poi.lat else "仅名称")
             print(f"  {poi.poi_id}  {poi.name:<14} {poi.category:<6} {flag}")

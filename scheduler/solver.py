@@ -81,7 +81,7 @@ def _item(site: Site, leg: Dict[str, Any], start, end, note: str = "") -> Dict[s
         "travel_estimated": leg["estimated"],
         "price": site.price, "price_text": site.price_text(),
         "source_url": site.source_url, "fetched_at": site.fetched_at,
-        "verified": site.verified,
+        "verified": site.verified, "lat": site.lat, "lng": site.lng,
         "close_time": site.close_time, "need_reserve": site.need_reserve,
         "open_unknown": not (site.open_time and site.close_time),
         "note": note,

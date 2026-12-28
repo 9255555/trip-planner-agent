@@ -5,6 +5,7 @@
 """
 import os
 import sqlite3
+import uuid
 from pathlib import Path
 from typing import Iterable, List, Optional
 
@@ -85,6 +86,17 @@ def query_pois(conn: sqlite3.Connection, city_id: str,
         args.append(f"%{tag}%")
     sql += " ORDER BY category, name"
     return conn.execute(sql, args).fetchall()
+
+
+def log_fetch(conn: sqlite3.Connection, target: str, target_id: str,
+              source_url: str = "", result: str = "ok", note: str = "",
+              http_status: Optional[int] = None) -> None:
+    """采集日志：每次外部检索留痕，供审计与"日志留痕"要求使用。"""
+    conn.execute(
+        "INSERT INTO fetch_log(log_id, target, target_id, source_url, fetched_at, "
+        "http_status, result, note) VALUES(?,?,?,?,?,?,?,?)",
+        (f"log-{uuid.uuid4().hex[:12]}", target, target_id, source_url, now_iso(),
+         http_status, result, note))
 
 
 def stats(conn: sqlite3.Connection, city_id: Optional[str] = None) -> dict:

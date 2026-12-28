@@ -38,7 +38,7 @@
 | ② | 偏好结构化与可核查检索 | 用户文本 | 偏好 JSON + 带来源的候选 POI/票务 |
 | ③ | 多约束排程 | 候选集合 + 约束 | 逐日时间轴 |
 | ④ | 动态重规划 | 触发事件 | 新方案 + 新旧差异对比 |
-| ⑤ | 行程单与预算表输出 | 时间轴 + 费用 | Markdown/PDF 行程单、分项预算 |
+| ⑤ | 行程单与预算表输出 | 时间轴 + 费用 | Markdown 行程单（含逐条来源与获取时间）、逐日路线图、分项预算 |
 
 ## 四、目录结构
 
@@ -65,8 +65,8 @@ pip install -r requirements.txt
 # 1. 生成人工核录表（门票/开放时间逐条到官网核对）
 python -m tools.make_verify_sheet --all
 
-# 2. 采集 POI：有高德 Key 则走接口回填坐标，无 Key 可先建离线骨架
-python -m tools.fetch_pois --all            # 需要 AMAP_KEY
+# 2. 采集 POI：有高德 Key 则回填地址与坐标（每次调用写入 fetch_log），无 Key 则只建离线骨架
+python -m tools.fetch_pois --all            # 需要 AMAP_KEY（写在 .env）
 python -m tools.fetch_pois --all --offline  # 无 Key 时
 
 # 3. 把核录表写回数据库

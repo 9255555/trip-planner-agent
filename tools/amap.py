@@ -4,16 +4,29 @@
 密钥从环境变量 AMAP_KEY 读取；未配置时返回明确错误，由上层降级为离线清单。
 注意：展示用 URL 一律抹掉 key，避免泄漏到日志与界面。
 """
+import json
 import os
+import time
 import urllib.parse
+import urllib.request
 
+from . import env
 from .models import ToolResult, now_iso
 
 BASE = "https://restapi.amap.com/v3"
+MIN_INTERVAL = 0.35                 # 个人 Key 有 QPS 限制，串行节流避免 CUQPS 报错
+_last_call = [0.0]
+
+
+def _throttle() -> None:
+    wait = MIN_INTERVAL - (time.time() - _last_call[0])
+    if wait > 0:
+        time.sleep(wait)
+    _last_call[0] = time.time()
 
 
 def _key() -> str:
-    return os.getenv("AMAP_KEY", "").strip()
+    return env.get("AMAP_KEY")
 
 
 def _safe_url(path: str, params: dict) -> str:
@@ -26,19 +39,17 @@ def _request(path: str, params: dict) -> ToolResult:
     key = _key()
     if not key:
         return ToolResult.fail("未配置 AMAP_KEY，无法检索在线 POI（可改用离线清单）")
-    try:
-        import requests
-    except ImportError:
-        return ToolResult.fail("缺少依赖 requests，请执行 pip install -r requirements.txt")
 
     params = dict(params, key=key)
-    url = _safe_url(path, params)
+    url = _safe_url(path, params)                       # 展示/记录用 URL 已抹掉 key
+    query = urllib.parse.urlencode(params)
+    _throttle()
     try:
-        resp = requests.get(f"{BASE}{path}", params=params, timeout=8)
-        data = resp.json()
-    except Exception as exc:                      # 网络异常降级
+        with urllib.request.urlopen(f"{BASE}{path}?{query}", timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:                            # 网络异常降级
         return ToolResult.fail(f"高德接口调用失败：{exc}", {"source_url": url})
-    if data.get("status") != "1":
+    if str(data.get("status")) != "1":
         return ToolResult.fail(f"高德返回错误：{data.get('info')}", {"source_url": url})
     return ToolResult.success(data, {"source_url": url, "fetched_at": now_iso()})
 

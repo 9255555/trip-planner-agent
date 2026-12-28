@@ -11,8 +11,10 @@ requirements.txt 里的 gradio 保留为可选，不参与主流程（见 docs/n
 """
 import argparse
 import html
+import mimetypes
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Dict, List
 
 from agent import memory
@@ -22,10 +24,14 @@ from scheduler.plan import DEMO_TEXT, PACE_LABEL, build, render_markdown, source
 from scheduler.rules import validate_plan
 from scheduler.solver import load_sites
 from tools import db
+from tools.route_map import make_maps
+
+ROOT = Path(__file__).resolve().parent
 
 STATE: Dict[str, Any] = {
     "text": DEMO_TEXT, "prefs": None, "plan": None, "budget": None,
-    "violations": [], "pending": None, "history": [], "flash": "", "itinerary_id": "",
+    "violations": [], "pending": None, "history": [], "flash": "",
+    "itinerary_id": "", "maps": {},
 }
 
 CSS = """
@@ -45,6 +51,7 @@ th{background:var(--bg);font-weight:600}
 .flash{background:#ddf4ff;border:1px solid #54aeff;border-radius:6px;padding:9px 12px;margin:0 0 16px}
 .err{color:#cf222e}.warn{color:var(--warn)}.muted{color:var(--muted);font-size:13px}
 .tag{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:12px;margin-right:4px}
+img.map{width:100%;max-width:760px;border:1px solid var(--line);border-radius:6px;margin:4px 0}
 .diff-removed{color:#cf222e}.diff-added{color:#1a7f37}
 ul{margin:6px 0 12px;padding-left:22px}
 """
@@ -104,6 +111,10 @@ def _plan_html() -> str:
                        f"<td>{_esc('；'.join(notes))}</td></tr>")
         out.append("</table>")
         out.append(f"<p class='muted'>当日门票 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}</p>")
+        png = STATE["maps"].get(dp.date)
+        if png:
+            out.append(f"<img class='map' src='/export/{urllib.parse.quote(png)}' alt='第 {i} 天路线图'>")
+            out.append(f"<p class='muted'>第 {i} 天路线示意：标记按行程顺序编号，底图为高德静态地图。</p>")
 
     out.append("<h2>预算核算</h2><table><tr><th>项目</th><th>金额</th><th>说明</th></tr>")
     out.append(f"<tr><td>门票</td><td>{budget['tickets']['known']:.0f} 元</td>"
@@ -223,6 +234,7 @@ def action_plan(form: Dict[str, str]) -> None:
                   "budget": result["budget"], "violations": result["violations"],
                   "pending": None, "history": []})
     STATE["itinerary_id"] = memory.save(result["prefs"], result["plan"])
+    STATE["maps"] = make_maps(result["plan"])
     STATE["flash"] = "已生成行程并写入记忆层（" + STATE["itinerary_id"] + "）"
 
 
@@ -247,6 +259,7 @@ def action_confirm() -> None:
     STATE["plan"] = pending.new_plan
     STATE["budget"] = pending.budget_after
     STATE["violations"] = validate_plan(pending.new_plan, pending.budget_after, STATE["prefs"])
+    STATE["maps"] = make_maps(pending.new_plan)
     memory.save(STATE["prefs"], pending.new_plan, replanned=1,
                 feedback=pending.trigger.label())
     STATE["pending"] = None
@@ -283,8 +296,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Location", "/")
         self.end_headers()
 
+    def _send_file(self, path: Path) -> None:
+        if not path.is_file():
+            self._send("文件不存在", status=404, ctype="text/plain; charset=utf-8")
+            return
+        data = path.read_bytes()
+        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self) -> None:
         path = self.path.split("?")[0]
+        if path.startswith("/export/"):
+            # 只允许 export 目录下的文件名，防目录穿越
+            self._send_file(ROOT / "export" / Path(urllib.parse.unquote(path)).name)
+            return
         if path in ("/", "/index.html"):
             self._send(page())
         elif path == "/health":

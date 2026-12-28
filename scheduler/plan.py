@@ -8,12 +8,14 @@
 """
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .budget import estimate
 from .rules import validate_plan
 from .solver import solve
+from tools import env
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO_TEXT = "2027年1月15-17日去洛阳玩3天，预算2000，带小孩，想去龙门石窟，别太累"
@@ -56,7 +58,7 @@ def source_cell(item: Dict[str, Any]) -> str:
     return f"{host}（{when}）" if when else host
 
 
-def render_markdown(result: Dict[str, Any]) -> str:
+def render_markdown(result: Dict[str, Any], maps: Optional[Dict[str, str]] = None) -> str:
     prefs, plan = result["prefs"], result["plan"]
     budget, violations = result["budget"], result["violations"]
     L = [f"# {plan.city} {plan.days} 日行程单", ""]
@@ -101,6 +103,12 @@ def render_markdown(result: Dict[str, Any]) -> str:
                      f"{it['price_text']} | {source_cell(it)} | {'；'.join(notes)} |")
         L.append("")
         L.append(f"当日门票合计 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}")
+        if maps and dp.date in maps:
+            L.append("")
+            L.append(f"![第 {idx} 天路线图]({maps[dp.date]})")
+            L.append("")
+            L.append(f"*第 {idx} 天路线示意：标号 1—{min(9, len(dp.items))} 为当日顺序，"
+                     f"连接线按顺序连接各点（底图：高德静态地图）。*")
         if dp.notes:
             L.append("")
             L.append("今日闭馆未排：" + "；".join(dp.notes))
@@ -180,6 +188,12 @@ def main() -> None:
 
     result = build(text=text, prefs=prefs, offline=args.offline)
 
+    # 路线图：有 Key 且当天有两个以上带坐标的点才画（不手绘、不编造地点）
+    maps = {}
+    if not args.json and "plan" in result and env.get("AMAP_KEY"):
+        from tools.route_map import make_maps
+        maps = make_maps(result["plan"], out_dir=ROOT / "export")
+
     if args.json:
         payload = {"source": result["source"], "prefs": result["prefs"]}
         if "plan" in result:
@@ -199,7 +213,7 @@ def main() -> None:
             print("  待确认：" + q)
         return
 
-    md = render_markdown(result)
+    md = render_markdown(result, maps=maps)
     print(md)
     plan = result["plan"]
     out = Path(args.out) if args.out else \
@@ -207,6 +221,10 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")
     print(f"\n已写入：{out}")
+    if maps:
+        print("已生成路线图：" + "、".join(maps.values()))
+    elif env.get("AMAP_KEY"):
+        print("未生成路线图：当天有坐标的点不足 2 个")
 
 
 if __name__ == "__main__":
