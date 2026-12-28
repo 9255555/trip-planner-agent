@@ -1,0 +1,25 @@
+{
+  "city": "洛阳",
+  "city_id": "luoyang",
+  "note": "关键词清单只描述检索意图（名称/类别/标签/估算时长与体力），坐标与地址由高德接口回填，门票与开放时间由 data/verify_luoyang.csv 人工核录。",
+  "items": [
+    {"keyword": "龙门石窟", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 180, "intensity": 3},
+    {"keyword": "白马寺", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 120, "intensity": 2},
+    {"keyword": "洛阳博物馆", "category": "景点", "tags": ["室内", "亲子"], "duration_min": 150, "intensity": 2},
+    {"keyword": "关林", "category": "景点", "tags": ["室外"], "duration_min": 90, "intensity": 2},
+    {"keyword": "应天门遗址博物馆", "category": "景点", "tags": ["室内", "摄影"], "duration_min": 90, "intensity": 2},
+    {"keyword": "明堂天堂景区", "category": "景点", "tags": ["室内", "摄影"], "duration_min": 90, "intensity": 2},
+    {"keyword": "丽景门", "category": "景点", "tags": ["室外"], "duration_min": 60, "intensity": 1},
+    {"keyword": "洛邑古城", "category": "景点", "tags": ["室外", "亲子"], "duration_min": 120, "intensity": 1},
+    {"keyword": "王城公园", "category": "景点", "tags": ["室外", "亲子"], "duration_min": 120, "intensity": 2},
+    {"keyword": "中国国花园", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 120, "intensity": 2},
+    {"keyword": "二里头夏都遗址博物馆", "category": "景点", "tags": ["室内", "亲子"], "duration_min": 150, "intensity": 2},
+    {"keyword": "洛阳古代艺术博物馆", "category": "景点", "tags": ["室内"], "duration_min": 120, "intensity": 2},
+    {"keyword": "天子驾六博物馆", "category": "景点", "tags": ["室内"], "duration_min": 60, "intensity": 1},
+    {"keyword": "隋唐大运河文化博物馆", "category": "景点", "tags": ["室内", "亲子"], "duration_min": 120, "intensity": 2},
+    {"keyword": "老君山", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 300, "intensity": 5},
+    {"keyword": "真不同水席", "category": "餐饮", "tags": ["室内", "美食"], "duration_min": 90, "intensity": 1},
+    {"keyword": "老城十字街夜市", "category": "餐饮", "tags": ["室外", "美食"], "duration_min": 90, "intensity": 1},
+    {"keyword": "洛阳龙门站", "category": "交通枢纽", "tags": ["室外"], "duration_min": 30, "intensity": 1}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "city": "南京",
+  "city_id": "nanjing",
+  "note": "关键词清单只描述检索意图（名称/类别/标签/估算时长与体力），坐标与地址由高德接口回填，门票与开放时间由 data/verify_nanjing.csv 人工核录。",
+  "items": [
+    {"keyword": "中山陵", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 180, "intensity": 3},
+    {"keyword": "明孝陵", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 150, "intensity": 3},
+    {"keyword": "南京博物院", "category": "景点", "tags": ["室内", "亲子"], "duration_min": 180, "intensity": 2},
+    {"keyword": "六朝博物馆", "category": "景点", "tags": ["室内", "亲子"], "duration_min": 90, "intensity": 2},
+    {"keyword": "侵华日军南京大屠杀遇难同胞纪念馆", "category": "景点", "tags": ["室内"], "duration_min": 120, "intensity": 2},
+    {"keyword": "总统府", "category": "景点", "tags": ["室内", "摄影"], "duration_min": 120, "intensity": 2},
+    {"keyword": "夫子庙", "category": "景点", "tags": ["室外", "美食"], "duration_min": 120, "intensity": 2},
+    {"keyword": "秦淮河", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 90, "intensity": 1},
+    {"keyword": "玄武湖公园", "category": "景点", "tags": ["室外", "亲子"], "duration_min": 150, "intensity": 2},
+    {"keyword": "鸡鸣寺", "category": "景点", "tags": ["室外"], "duration_min": 60, "intensity": 1},
+    {"keyword": "中华门瓮城", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 90, "intensity": 2},
+    {"keyword": "瞻园", "category": "景点", "tags": ["室内", "摄影"], "duration_min": 90, "intensity": 1},
+    {"keyword": "红山森林动物园", "category": "景点", "tags": ["室外", "亲子"], "duration_min": 240, "intensity": 3},
+    {"keyword": "牛首山文化旅游区", "category": "景点", "tags": ["室外", "室内", "摄影"], "duration_min": 240, "intensity": 4},
+    {"keyword": "栖霞山", "category": "景点", "tags": ["室外", "摄影"], "duration_min": 180, "intensity": 3},
+    {"keyword": "老门东", "category": "景点", "tags": ["室外", "亲子", "美食"], "duration_min": 120, "intensity": 1},
+    {"keyword": "南京大牌档", "category": "餐饮", "tags": ["室内", "美食"], "duration_min": 90, "intensity": 1},
+    {"keyword": "狮子桥美食街", "category": "餐饮", "tags": ["室外", "美食"], "duration_min": 90, "intensity": 1},
+    {"keyword": "南京南站", "category": "交通枢纽", "tags": ["室外"], "duration_min": 30, "intensity": 1}
+  ]
+}
