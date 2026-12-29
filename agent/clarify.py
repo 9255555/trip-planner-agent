@@ -21,16 +21,16 @@ from typing import Any, Dict, List, Optional
 RULES = [
     (r"别太累|不要太累|不想太累|轻松点|轻松一些|悠闲|慢节奏|休闲",
      "pace", "relaxed", 0.8,
-     "把主观疲劳感映射为 pace=relaxed（每天 1 个主景点 + 1 个顺路点），并把单日体力强度上限压到 2",
-     "「别太累」我按每天 1 个主景点 + 1 个顺路点、单日体力强度 ≤2 来排，这样可以吗？"),
+     "把主观疲劳感映射为 pace=relaxed（每天 1 个主景点 + 1 个顺路点），单日体力累计上限按轻松档 4",
+     "「别太累」我按每天 1 个主景点 + 1 个顺路点、单日体力累计 ≤4 来排，这样可以吗？"),
     (r"尽早|早点|一早|早出发|越早越好",
      "earliest_start", "08:30", 0.7,
      "「尽早」映射为首站 08:30 出发（首站是否开门仍以核实到的开放时间为准）",
      "「尽早」默认首站 08:30 出发，需要改成 08:00 吗？"),
     (r"走不动|腿脚不便|行动不便|老人走得慢",
-     "max_intensity", 1, 0.85,
-     "同行人有行动不便线索，单日体力强度上限压到 1，景点间优先短途接驳",
-     "同行人行动不便，我按单日体力强度 ≤1、景点间尽量短途接驳来排，是这样吗？"),
+     "pace", "relaxed", 0.85,
+     "同行人有行动不便线索，按最轻档 pace=relaxed 排（每天 1 个主景点 + 1 个顺路点，单日体力累计 ≤4），景点间优先短途接驳",
+     "同行人行动不便，我按最轻档排（每天 1 个主景点 + 1 个顺路点）、景点间尽量短途接驳，是这样吗？"),
     (r"随便逛逛|随便玩|随便安排|随缘|都可以|看着办|你定",
      "preferences", "auto", 0.5,
      "「随便逛逛」视为不设必去项，按偏好标签与热度自动选点",
@@ -96,11 +96,6 @@ def apply(prefs: Dict[str, Any], items: List[Clarification]) -> Dict[str, Any]:
             continue
         if it.field == "pace" and not prefs.get("pace"):
             prefs["pace"] = it.resolved
-            cur = prefs.get("max_intensity") or 5
-            prefs["max_intensity"] = min(cur, 2)
-        elif it.field == "max_intensity":
-            cur = prefs.get("max_intensity") or 5
-            prefs["max_intensity"] = min(cur, it.resolved)
         elif it.field == "earliest_start" and not prefs.get("earliest_start"):
             prefs["earliest_start"] = it.resolved
     return prefs

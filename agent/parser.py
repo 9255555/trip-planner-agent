@@ -250,8 +250,6 @@ def parse_by_rules(text: str) -> Dict[str, Any]:
         elif name in t:
             p["must_visit"].append(name)
 
-    if "低强度" in p["preferences"]:
-        p["max_intensity"] = 2
     return p
 
 
@@ -428,9 +426,6 @@ def reconcile(prefs: Dict[str, Any], rules: Dict[str, Any]) -> Tuple[Dict[str, A
     if prefs.get("party") is None and rules.get("party"):
         prefs["party"] = rules["party"]
         notes.append("party 由规则补全")
-    if prefs.get("max_intensity") is None and rules.get("max_intensity"):
-        prefs["max_intensity"] = rules["max_intensity"]
-        notes.append("max_intensity 由规则补全（原文含低强度线索）")
     return prefs, notes
 
 
