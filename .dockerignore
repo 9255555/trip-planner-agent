@@ -1,0 +1,11 @@
+# 镜像里不需要的东西
+.git
+.gitignore
+.env
+.env.example
+**/__pycache__
+**/*.pyc
+data/local.db
+docs/screenshots
+tests
+*.md
