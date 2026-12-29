@@ -1,0 +1,26 @@
+# Render Blueprint：一条命令把本项目发布成公网可访问的 Web 服务
+# 用法：Render 控制台 → New → Blueprint → 选本仓库 → Apply
+services:
+  - type: web
+    name: trip-planner-agent
+    runtime: python
+    plan: free
+    # 全项目只用 Python 标准库，不需要安装任何第三方包（requirements.txt 里的都是可选项）
+    buildCommand: "echo stdlib-only-no-deps"
+    startCommand: "python app.py"
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: HOST
+        value: "0.0.0.0"
+      # 下面四项在 Render 控制台首次创建时填；留空也能跑（解析回退规则层、通勤用估算、
+      # 库外城市无法建城），只是体验降级
+      - key: AMAP_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false

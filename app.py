@@ -12,12 +12,18 @@
     /?full=1                   取消固定高度，整页展开（用于长图截图与打印）
 """
 import argparse
+import argparse
+import contextvars
 import html
 import mimetypes
+import os
+import threading
+import time
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from agent import chat, memory
 from agent.replan import KIND_LABEL, Trigger, auto_detect, replan
@@ -30,11 +36,65 @@ from tools.route_map import make_maps
 
 ROOT = Path(__file__).resolve().parent
 
-STATE: Dict[str, Any] = {
-    "text": DEMO_TEXT, "prefs": None, "plan": None, "budget": None,
-    "violations": [], "pending": None, "history": [], "chat": [],
-    "trace": [], "parse": None, "itinerary_id": "", "maps": {},
-}
+
+# ---------------------------------------------------------------- 会话状态
+# 公网部署后所有访客共用进程，状态必须按访客隔离：cookie 里放 sid，SESSIONS 存各自的
+# 对话与方案。ContextVar 让 STATE[...] 这层写法保持不变，同时天然按请求线程隔离。
+MAX_SESSIONS = 200          # 超出后淘汰最久未访问的会话，避免内存无限增长
+SESSIONS: Dict[str, Dict[str, Any]] = {}
+_session_lock = threading.Lock()
+_current = contextvars.ContextVar("trip_state")
+
+
+def _new_state() -> Dict[str, Any]:
+    return {
+        "text": DEMO_TEXT, "prefs": None, "plan": None, "budget": None,
+        "violations": [], "pending": None, "history": [], "chat": [],
+        "trace": [], "parse": None, "itinerary_id": "", "maps": {},
+        "seen": 0.0,
+    }
+
+
+class _StateProxy:
+    """把 STATE[...] 转发到当前请求的会话状态，避免把 state 参数穿到几十个函数里。"""
+
+    def _d(self) -> Dict[str, Any]:
+        return _current.get()
+
+    def __getitem__(self, key: str) -> Any:
+        return self._d()[key]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        self._d()[key] = value
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._d()
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._d().get(key, default)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        self._d().update(*args, **kwargs)
+
+
+STATE = _StateProxy()
+
+
+def session_state(sid: str) -> Dict[str, Any]:
+    """取（或新建）会话状态；顺带淘汰最久未访问的会话。"""
+    with _session_lock:
+        st = SESSIONS.get(sid)
+        if st is None:
+            if len(SESSIONS) >= MAX_SESSIONS:
+                oldest = min(SESSIONS, key=lambda k: SESSIONS[k]["seen"])
+                SESSIONS.pop(oldest, None)
+            st = SESSIONS[sid] = _new_state()
+        st["seen"] = time.time()
+        return st
+
+
+def _new_sid() -> str:
+    return uuid.uuid4().hex
 
 GREETING = [
     "你好，我是旅游规划智能体。告诉我「去哪、几天、预算、跟谁去、想玩什么」，我直接给你可执行的行程。",
@@ -573,22 +633,47 @@ def act_chat(text: str) -> str:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "TraPlan/0.5"
+    server_version = "TraPlan/0.6"
 
     def log_message(self, fmt: str, *args) -> None:      # 精简日志
         print("  " + fmt % args)
+
+    # ------------------------------------------------------------ 会话
+    def _bind_session(self) -> None:
+        """请求开始时绑定会话：cookie 里有 sid 就用它，没有就发一个新的。"""
+        sid = ""
+        raw = self.headers.get("Cookie") or ""
+        for part in raw.split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "sid" and v.strip():
+                sid = v.strip()
+                break
+        self._new_cookie = not sid
+        if not sid:
+            sid = _new_sid()
+        self._sid = sid
+        _current.set(session_state(sid))
+
+    def _cookie_header(self) -> Dict[str, str]:
+        if not getattr(self, "_new_cookie", False):
+            return {}
+        return {"Set-Cookie": f"sid={self._sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400"}
 
     def _send(self, body: str, status: int = 200, ctype: str = "text/html; charset=utf-8") -> None:
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
+        for k, v in self._cookie_header().items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
     def _redirect(self, location: str = "/") -> None:
         self.send_response(303)
         self.send_header("Location", location)
+        for k, v in self._cookie_header().items():
+            self.send_header(k, v)
         self.end_headers()
 
     def _send_file(self, path: Path) -> None:
@@ -604,6 +689,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
+        self._bind_session()
         parsed = urllib.parse.urlparse(self.path)
         path, qs = parsed.path, urllib.parse.parse_qs(parsed.query)
         tab = (qs.get("tab") or ["plan"])[0]
@@ -632,6 +718,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(page("plan"), status=404)
 
     def do_POST(self) -> None:
+        self._bind_session()
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length).decode("utf-8")
         form = {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
@@ -661,11 +748,41 @@ class Handler(BaseHTTPRequestHandler):
         self._redirect(f"/?tab={tab}")
 
 
+def ensure_db() -> None:
+    """部署环境没有 data/local.db（生成物且不入库）：缺库时按离线清单+核录表补一份。
+
+    只用仓库里的 keywords_*.json 与 verify_*.csv，不联网；库外城市仍由高德按需建城。
+    """
+    path = Path(db.DB_PATH)
+    if path.exists() and path.stat().st_size > 0:
+        try:
+            conn = db.connect()
+            try:
+                if db.stats(conn)["total"]:
+                    return
+            finally:
+                conn.close()
+        except Exception as exc:                  # 空表或文件损坏：按缺库重建
+            print(f"库文件不可用（{exc}），按缺库重建")
+    from tools import fetch_pois, import_verify
+    print("库内无数据，正在用离线清单与核录表初始化…")
+    for city_id in ("luoyang", "nanjing"):
+        fetch_pois.run(city_id, offline=True)
+        try:
+            import_verify.run(city_id)
+        except Exception as exc:                  # 核录表缺失时保留骨架，不阻塞启动
+            print(f"  [跳过核录] {city_id}: {exc}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="旅游规划智能体 Web 入口（零依赖）")
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--host", default="127.0.0.1")
+    # 云平台会注入 PORT；此时默认监听 0.0.0.0，本地运行仍只监听回环地址
+    default_host = os.getenv("HOST") or ("0.0.0.0" if os.getenv("PORT") else "127.0.0.1")
+    ap.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
+    ap.add_argument("--host", default=default_host,
+                    help="部署到云平台时默认 0.0.0.0；本地默认 127.0.0.1")
     args = ap.parse_args()
+    ensure_db()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Web 入口已启动：http://{args.host}:{args.port}  （Ctrl+C 停止）")
     try:
