@@ -425,6 +425,13 @@ def act_plan(text: str) -> None:
     result = build(text=text, offline=False, trace=trace)
     if "error" in result:
         STATE.update({"plan": None, "pending": None, "trace": [], "parse": result.get("parse")})
+        if "不支持的城市" in result["error"]:
+            # 城市缺数据是"能力边界"，不是"少填了字段"，必须说清原因，不能让用户以为补个日期就能排
+            _say(["这座城市我还没有可核查的数据，所以现在排不了，不是我漏看了日期。",
+                  "当前样本库只有洛阳、南京两座城市（37 条 POI，门票与开放时间逐条人工核录）。",
+                  "换到这两座城市我立刻能排；要加新城市，需要先补该城的关键词清单与核录表——"
+                  "我不会用模型编价格和营业时间来凑一份看起来完整的方案。"])
+            return
         if result.get("questions"):
             _say(chat.say_clarify(result))
         else:
