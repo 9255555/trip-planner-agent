@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .budget import estimate, ticket_text
+from .budget import day_ticket_text, estimate, ticket_text
 from .rules import validate_plan
 from .solver import solve
 from tools import env
@@ -104,7 +104,7 @@ def render_markdown(result: Dict[str, Any], maps: Optional[Dict[str, str]] = Non
             L.append(f"| {it['start']}–{it['end']} | {it['name']} | {travel} | "
                      f"{it['price_text']} | {source_cell(it)} | {'；'.join(notes)} |")
         L.append("")
-        L.append(f"当日门票合计 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}")
+        L.append(f"当日门票合计 {day_ticket_text(dp)}，体力累计 {dp.intensity_sum}")
         if maps and dp.date in maps:
             L.append("")
             L.append(f"![第 {idx} 天路线图]({maps[dp.date]})")

@@ -123,27 +123,26 @@ LLM_MODEL=
 AMAP_KEY=
 ```
 
-## 六、公网部署（Render，可选）
+## 六、在线演示（公网可访问）
 
-本地 `python app.py` 只监听 `127.0.0.1`，别人电脑打不开。要让任何人用链接访问，仓库里已备好 [render.yaml](render.yaml)：应用本身只用标准库，构建阶段不装依赖，平台注入的 `PORT` 会让入口自动监听 `0.0.0.0`。
+**在线地址：<https://trip-planner-375461-10-1587613200.sh.run.tcloudbase.com>**
 
-```bash
-# 1) 先在 GitHub 建一个空仓库（Render 只能从 GitHub 拉代码，学院内网 Git 拉不到），再推一份
-git remote add github https://github.com/<你的账号>/<仓库名>.git
-git push github main
+本地 `python app.py` 只监听 `127.0.0.1`，别人电脑打不开；上面的地址部署在腾讯云 CloudBase 云托管，任何人用浏览器即可访问，与演示者电脑是否开机无关。可用 `curl <地址>/health` 自检，返回 `ok` 即服务正常。
 
-# 2) Render 控制台 → New → Blueprint → 选中该仓库 → Apply（自动读取 render.yaml）
+部署方式是「Git 仓库 + Dockerfile」：仓库根目录的 [Dockerfile](Dockerfile) 只基于 `python:3.11-slim`，不装任何第三方依赖（全项目只用标准库），平台注入的 `PORT` 会让入口自动监听 `0.0.0.0`；`.dockerignore` 排除了 `.env`、`data/local.db` 与截图，避免密钥与生成物进镜像。云托管新建服务时填：仓库分支 `main`、访问端口与服务端口均为 `80`、最小实例数 `0`。
 
-# 3) 在服务的 Environment 里填 4 个变量（留空也能跑，但体验降级）
-#    AMAP_KEY / LLM_API_KEY / LLM_BASE_URL / LLM_MODEL
-```
+也保留了 [render.yaml](render.yaml) 作为备选方案（Render 的 Blueprint，流程与上面一致，`git push` 到 GitHub 后 Apply 即可）。
 
-部署后的链接形如 `https://trip-planner-agent-xxxx.onrender.com`。几个要提前知道的点：
+几个要提前知道的点：
+
+- **最小实例数为 0**：无人访问时实例不运行、不产生费用，代价是首次打开需 10–20 秒冷启动。
+- **体验版环境有效期 6 个月**：到期需续期，否则域名失效；服务「停止」不等于删除，域名会保留。
+- **改代码不会自动上线**：仓库推送后需在云托管点一次「重新部署」（创建时未开启自动部署）。
 
 - **每个访客独立会话**：cookie 里的 `sid` 对应一份内存状态，两个人同时用互不覆盖（`app.py` 的 `SESSIONS`）。
 - **空闲会休眠**：Render 免费实例 15 分钟无访问即挂起，下一次打开需要 30–60 秒冷启动，属正常现象。
-- **重启丢会话**：状态在进程内存，重启后每个访客的对话与行程清空（记忆层的 `itinerary_log` 在 SQLite 里，但 Render 免费实例的文件系统是临时的，也会一并重置）。
-- **冷启动自动建库**：部署机上没有 `data/local.db`（生成物不入库），`main()` 里的 `ensure_db()` 会用仓库内的 `keywords_*.json` + `verify_*.csv` 离线补 37 条（已核实 17 条），不需要联网。
+- **重启丢会话**：状态在进程内存，重新部署或实例回收后每个访客的对话与行程清空（记忆层的 `itinerary_log` 在 SQLite 里，但容器文件系统是临时的，也会一并重置）。
+- **冷启动按需建库**：部署机上没有 `data/local.db`（生成物不入库），`main()` 里的 `ensure_db()` 会用仓库内的 `keywords_*.json` + `verify_*.csv` 离线补 37 条（已核实 17 条），不需要联网。
 - **Key 在服务端**：`AMAP_KEY` / `LLM_API_KEY` 只配在平台环境变量里，不会下发到浏览器；但没有访问口令，任何拿到链接的人都会消耗额度。
 - **不配 Key 的降级**：解析退回规则层、通勤按同城 25 分钟估算、库外城市无法建城（只能排洛阳/南京）。
 

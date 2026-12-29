@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Tuple
 
 from agent import chat, memory
 from agent.replan import KIND_LABEL, Trigger, auto_detect, replan
-from scheduler.budget import estimate, ticket_text
+from scheduler.budget import day_ticket_text, estimate, ticket_text
 from scheduler.plan import DEMO_TEXT, PACE_LABEL, build, render_markdown, source_cell
 from scheduler.rules import validate_plan
 from scheduler.solver import load_sites
@@ -258,7 +258,7 @@ def plan_panel() -> str:
                        f"<td>{_esc(it['price_text'])}</td><td class='muted'>{_esc(source_cell(it))}</td>"
                        f"<td>{_esc('；'.join(notes))}</td></tr>")
         out.append("</table>")
-        out.append(f"<p class='muted'>当日门票 {dp.ticket_total:.0f} 元，体力累计 {dp.intensity_sum}</p>")
+        out.append(f"<p class='muted'>当日门票 {day_ticket_text(dp)}，体力累计 {dp.intensity_sum}</p>")
         png = STATE["maps"].get(dp.date)
         if png:
             out.append(f"<img class='map' src='/export/{urllib.parse.quote(png)}' alt='第 {i} 天路线图'>")

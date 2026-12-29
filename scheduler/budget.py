@@ -28,6 +28,16 @@ def ticket_text(budget: Dict[str, Any]) -> str:
     return "未核实"
 
 
+def day_ticket_text(dp) -> str:
+    """单日门票合计的对外说法：当日景点一个核录价都没有时，不说「0 元」而说未核实。"""
+    prices = [it["price"] for it in dp.items if it["category"] == "景点"]
+    if any(p is not None for p in prices):
+        return f"{dp.ticket_total:.0f} 元"
+    if prices:
+        return "未核实"
+    return "0 元"          # 当天没有景点，确实没有门票
+
+
 def estimate(plan, prefs: Dict[str, Any]) -> Dict[str, Any]:
     persons, persons_estimated = person_count(prefs)
 
