@@ -43,63 +43,69 @@
 ## 四、目录结构
 
 ```
-agent/          智能体主流程：解析、规划编排、反思重规划；prompts/ 存提示词模板
-tools/          工具层：POI 检索、天气、路线、票务（数据唯一入口）
-scheduler/      CSP 约束建模、A*/启发式排序、规则校验
-data/           离线样本库（SQLite/JSON）与数据来源说明、schema.sql
-docs/           架构说明、架构图、开发日志
-tests/          测试用例与结果记录（≥10 条，含对抗输入）
-export/         行程单 / 预算表导出
-app.py          Web 入口（Gradio），供评审在线实测
+agent/          智能体主流程：偏好解析、模糊澄清、重规划、记忆层；prompts/ 存提示词模板
+tools/          工具层：POI 采集、人工核录导入、高德接口、路线图、量化评估（数据唯一入口）
+scheduler/      CSP 约束建模、最佳优先启发式 + 回溯修复、规则校验、预算核算、行程单渲染
+data/           关键词清单、schema.sql、人工核录表 verify_*.csv、数据来源说明（local.db 为生成物，不入库）
+docs/           报告初稿、架构说明、开发日志、架构图与交互流程图、界面截图
+tests/          测试用例与结果记录（35 条，含对抗输入）
+export/         行程单与路线图导出（运行后生成）
+app.py          Web 入口（Python 标准库 http.server，无前端构建、无第三方依赖）
 ```
 
 ## 五、运行与部署
 
-当前进度为骨架阶段，运行方式随各里程碑补齐：
+评审实测只需三步，**不需要 `pip install` 任何包**（Web 入口、解析器、排程器、重规划全部只用 Python 标准库，Python 3.10+）。
+
+`data/local.db` 是生成物，已在 `.gitignore` 中排除，因此全新克隆后必须先建库：
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+# 第 1 步：按关键词清单建库并落地 37 条 POI 骨架（离线，不联网）
+python -m tools.fetch_pois --all --offline
 
-# 1. 生成人工核录表（门票/开放时间逐条到官网核对）
-python -m tools.make_verify_sheet --all
-
-# 2. 采集 POI：有高德 Key 则回填地址与坐标（每次调用写入 fetch_log），无 Key 则只建离线骨架
-python -m tools.fetch_pois --all            # 需要 AMAP_KEY（写在 .env）
-python -m tools.fetch_pois --all --offline  # 无 Key 时
-
-# 3. 把核录表写回数据库
+# 第 2 步：把人工核录的门票 / 开放时间 / 来源写回数据库
 python -m tools.import_verify --city luoyang
 python -m tools.import_verify --city nanjing
 
-# 4. 查看候选清单（含核验状态）
-python -m tools.demo --city luoyang
-python -m tools.demo --city nanjing --tag 室内
+# 第 3 步：打开 Web 入口，浏览器访问 http://127.0.0.1:8000
+python app.py
+python app.py --port 8080        # 端口被占用时
+```
 
-# 5. 偏好解析（M2）：自然语言 → 结构化偏好 JSON（缺字段标 missing，模糊项标 ambiguous）
+2026-12-29 在 `git archive` 导出的干净副本上实测：第 1 步 37 条（已核实 0 条）、第 2 步洛阳核录 18 条 / 南京核录 19 条（已核实 17 条、待核 2 条）、第 3 步首页返回 HTTP 200。
+
+其余命令均为可选项：
+
+```bash
+# 偏好解析（M2）：自然语言 → 结构化偏好 JSON（缺字段标 missing，模糊项标 ambiguous）
 python -m agent.parser --demo                          # 演示输入：2027-01-15~17 洛阳 3 天
 python -m agent.parser "洛阳3天，预算2000，带小孩" --offline
 
-# 6. 模糊表述澄清（M2）：「别太累 / 下周 / 随便逛逛」量化并二次确认
+# 模糊表述澄清（M2）：「别太累 / 下周 / 随便逛逛」量化并二次确认
 python -m agent.clarify "下周去洛阳，别太累，随便逛逛" --offline
 
-# 7. 排程引擎（M3）：偏好 → 逐日时间轴 + 预算核算 + 约束校验
+# 排程引擎（M3）：偏好 → 逐日时间轴 + 预算核算 + 约束校验
 python -m scheduler.plan --demo                 # 演示：2027-01-15~17 洛阳 3 天
 python -m scheduler.plan --demo --offline       # 不调 LLM，只用规则解析
 python -m scheduler.plan --json --demo --offline
 
-# 8. Web 入口（M4）：零依赖，浏览器里实测「生成 → 重规划 → 确认 / 回滚」
-python app.py                 # 打开 http://127.0.0.1:8000
-python app.py --port 8080
-
-# 9. 量化评估（M5）：4 项指标一次跑完，输出报告用的 markdown 表
+# 量化评估（M5）：4 项指标一次跑完，输出报告用的 markdown 表
 python -m tools.eval --with-llm
+
+# 候选清单核查（M1）：含每条的核验状态
+python -m tools.demo --city luoyang
+python -m tools.demo --city nanjing --tag 室内
+
+# 需要 AMAP_KEY 时：回填真实坐标与通勤时长（每次调用写入 fetch_log）
+python -m tools.fetch_pois --all
+
+# 需要重新核录时：先导出空白核录表，逐条到官网核对后再执行第 2 步
+python -m tools.make_verify_sheet --all
 ```
 
 Web 入口与全部命令行工具只用 Python 标准库；`requirements.txt` 里的第三方包为可选项（Gradio 版本未启用，原因见 [docs/notes.md](docs/notes.md) M4 记录）。
 
-密钥统一通过环境变量注入（`.env` 已在 `.gitignore` 中排除），仓库不含任何 Key：
+密钥统一通过环境变量注入（`.env` 已在 `.gitignore` 中排除），仓库不含任何 Key；无 LLM Key 时解析器自动回退规则层（`rule(fallback)`），页面明确提示「未配置，使用规则解析」，功能不中断。
 
 ```
 LLM_API_KEY=
@@ -122,7 +128,7 @@ AMAP_KEY=
 | M3 排程引擎 | 2027-01-04 | 已完成：CSP 约束建模 + 最佳优先启发式 + 回溯修复，输出逐日时间轴、预算表与约束校验，6 组场景见 [tests/test_scheduler.md](tests/test_scheduler.md) |
 | M4 重规划与输出 | 2027-01-06 | 已完成：四类触发（天气/闭馆/超支/加点）+ 新旧方案差异对比 + 确认与回滚 + 记忆层落库；Web 入口零依赖可跑，见 [tests/test_replan.md](tests/test_replan.md) |
 | M5 验证与测试 | 2027-01-08 | 已完成：35 条用例（正常 26/边界 6/对抗 3）+ 4 项量化指标 + 5 个失败案例闭环，见 [tests/test_summary.md](tests/test_summary.md) |
-| M6 报告与交付 | 2027-01-10 | 待开始 |
+| M6 报告与交付 | 2027-01-10 | 进行中：报告第 1—7 章与第 10 章附录已成稿（含 5 张实拍截图、交互流程图、量化指标）；余第 8—9 章、演示视频与排版定稿 |
 
 ## 八、AI 工具使用声明
 
