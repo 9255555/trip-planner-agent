@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1035" viewBox="0 0 900 1035" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#57606a"/>
+    </marker>
+    <marker id="ar-w" markerWidth="9" markerHeight="9" refX="7" refY="3.2" orient="auto">
+      <path d="M0,0 L7,3.2 L0,6.4 z" fill="#9a6700"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="900" height="1035" fill="#ffffff"/>
+
+  <text x="110" y="20" font-size="12" fill="#57606a">主链路（Web / 命令行共用）</text>
+  <text x="520" y="20" font-size="12" fill="#9a6700">异常与降级路径</text>
+
+  <!-- ============ 主链路 ============ -->
+  <g>
+    <!-- 1 输入 -->
+    <rect x="110" y="30" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="50" font-size="13" fill="#1f2328" text-anchor="middle">① 用户输入</text>
+    <text x="260" y="68" font-size="11.5" fill="#57606a" text-anchor="middle">自然语言一句话 / 表单</text>
+
+    <!-- 2 解析 -->
+    <rect x="110" y="110" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="130" font-size="13" fill="#1f2328" text-anchor="middle">② 偏好解析（规则层 + 模型层）</text>
+    <text x="260" y="148" font-size="11.5" fill="#57606a" text-anchor="middle">同一套 Schema 校验，冲突按字段组裁决</text>
+
+    <!-- 3 判断 -->
+    <rect x="110" y="190" width="300" height="46" rx="23" fill="#eaf3ff" stroke="#0969da"/>
+    <text x="260" y="218" font-size="13" fill="#0a3069" text-anchor="middle">必填字段（城市/日期/天数）齐全？</text>
+
+    <!-- 4 检索 -->
+    <rect x="110" y="270" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="290" font-size="13" fill="#1f2328" text-anchor="middle">③ 候选检索</text>
+    <text x="260" y="308" font-size="11.5" fill="#57606a" text-anchor="middle">库内 POI + 高德坐标，逐条带 source_url / fetched_at</text>
+
+    <!-- 5 排程 -->
+    <rect x="110" y="350" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="370" font-size="13" fill="#1f2328" text-anchor="middle">④ 多约束排程（CSP + 启发式）</text>
+    <text x="260" y="388" font-size="11.5" fill="#57606a" text-anchor="middle">预筛 → 打分 → 逐日装箱 → 回溯修复</text>
+
+    <!-- 6 预算 -->
+    <rect x="110" y="430" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="450" font-size="13" fill="#1f2328" text-anchor="middle">⑤ 预算核算</text>
+    <text x="260" y="468" font-size="11.5" fill="#57606a" text-anchor="middle">门票取核录值，餐饮/交通为标注估算</text>
+
+    <!-- 7 校验 -->
+    <rect x="110" y="510" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="530" font-size="13" fill="#1f2328" text-anchor="middle">⑥ 独立校验</text>
+    <text x="260" y="548" font-size="11.5" fill="#57606a" text-anchor="middle">硬约束 / 软约束 / 提示 三级</text>
+
+    <!-- 8 输出 -->
+    <rect x="110" y="590" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="610" font-size="13" fill="#1f2328" text-anchor="middle">⑦ 行程单 + 路线图 + 预算表</text>
+    <text x="260" y="628" font-size="11.5" fill="#57606a" text-anchor="middle">逐条来源与获取时间，页脚 AI 生成声明</text>
+
+    <!-- 9 触发 -->
+    <rect x="110" y="670" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="690" font-size="13" fill="#1f2328" text-anchor="middle">⑧ 触发事件</text>
+    <text x="260" y="708" font-size="11.5" fill="#57606a" text-anchor="middle">下雨 / 闭馆 / 超预算 / 临时加点</text>
+
+    <!-- 10 预览 -->
+    <rect x="110" y="750" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="770" font-size="13" fill="#1f2328" text-anchor="middle">⑨ 新方案预览（先不生效）</text>
+    <text x="260" y="788" font-size="11.5" fill="#57606a" text-anchor="middle">移除 / 新增 / 时间调整 + 费用变化</text>
+
+    <!-- 11 确认 -->
+    <rect x="110" y="830" width="300" height="46" rx="23" fill="#eaf3ff" stroke="#0969da"/>
+    <text x="260" y="858" font-size="13" fill="#0a3069" text-anchor="middle">用户确认生效？</text>
+
+    <!-- 12 生效 -->
+    <rect x="110" y="910" width="300" height="46" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="260" y="930" font-size="13" fill="#1f2328" text-anchor="middle">⑩ 生效，旧方案压入回滚栈</text>
+    <text x="260" y="948" font-size="11.5" fill="#57606a" text-anchor="middle">偏好与方案快照写入记忆层（保留最近 20 条）</text>
+  </g>
+
+  <!-- ============ 主链路箭头 ============ -->
+  <g stroke="#57606a" stroke-width="1.4" fill="none">
+    <line x1="260" y1="76"  x2="260" y2="106" marker-end="url(#ar)"/>
+    <line x1="260" y1="156" x2="260" y2="186" marker-end="url(#ar)"/>
+    <line x1="260" y1="236" x2="260" y2="266" marker-end="url(#ar)"/>
+    <line x1="260" y1="316" x2="260" y2="346" marker-end="url(#ar)"/>
+    <line x1="260" y1="396" x2="260" y2="426" marker-end="url(#ar)"/>
+    <line x1="260" y1="476" x2="260" y2="506" marker-end="url(#ar)"/>
+    <line x1="260" y1="556" x2="260" y2="586" marker-end="url(#ar)"/>
+    <line x1="260" y1="636" x2="260" y2="666" marker-end="url(#ar)"/>
+    <line x1="260" y1="716" x2="260" y2="746" marker-end="url(#ar)"/>
+    <line x1="260" y1="796" x2="260" y2="826" marker-end="url(#ar)"/>
+    <line x1="260" y1="876" x2="260" y2="906" marker-end="url(#ar)"/>
+  </g>
+  <text x="268" y="252" font-size="11" fill="#1a7f37">齐全</text>
+  <text x="268" y="872" font-size="11" fill="#1a7f37">确认</text>
+
+  <!-- ============ 异常与降级路径 ============ -->
+  <g stroke="#9a6700" stroke-width="1.3" stroke-dasharray="5 4" fill="#fffdf5">
+    <rect x="520" y="190" width="290" height="46" rx="8"/>
+    <rect x="520" y="350" width="290" height="46" rx="8"/>
+    <rect x="520" y="510" width="290" height="46" rx="8"/>
+    <rect x="520" y="640" width="290" height="46" rx="8"/>
+    <rect x="520" y="750" width="290" height="46" rx="8"/>
+    <rect x="520" y="830" width="290" height="46" rx="8"/>
+    <rect x="520" y="910" width="290" height="46" rx="8"/>
+  </g>
+  <g fill="#7a4f00" font-size="12" text-anchor="middle">
+    <text x="665" y="209">追问澄清，停在输入侧</text>
+    <text x="665" y="226" font-size="10.5" fill="#8a6d3b">「下个月」「预算随便」不猜值</text>
+
+    <text x="665" y="369">无高德 Key / 接口超时</text>
+    <text x="665" y="386" font-size="10.5" fill="#8a6d3b">降级为 25 分钟估算，全程标「（估算）」</text>
+
+    <text x="665" y="529">必去排不进 / 已超预算</text>
+    <text x="665" y="546" font-size="10.5" fill="#8a6d3b">不硬凑，报硬约束并给改进方向</text>
+
+    <text x="665" y="659">库内无候选数据</text>
+    <text x="665" y="676" font-size="10.5" fill="#8a6d3b">提示初始化命令，不静默空排</text>
+
+    <text x="665" y="769">无可替代 / 库外景点 / 当天闭馆</text>
+    <text x="665" y="786" font-size="10.5" fill="#8a6d3b">明确拒答并说明原因，不造点</text>
+
+    <text x="665" y="849">放弃</text>
+    <text x="665" y="866" font-size="10.5" fill="#8a6d3b">原方案不变，预览丢弃</text>
+
+    <text x="665" y="929">撤销</text>
+    <text x="665" y="946" font-size="10.5" fill="#8a6d3b">回滚到上一版并重算预算与校验</text>
+  </g>
+
+  <!-- ============ 横向分支箭头 ============ -->
+  <g stroke="#9a6700" stroke-width="1.3" fill="none" stroke-dasharray="5 4">
+    <line x1="410" y1="213" x2="516" y2="213" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="373" x2="516" y2="373" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="533" x2="516" y2="533" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="693" x2="516" y2="663" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="773" x2="516" y2="773" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="853" x2="516" y2="853" marker-end="url(#ar-w)"/>
+    <line x1="410" y1="933" x2="516" y2="933" marker-end="url(#ar-w)"/>
+  </g>
+  <g font-size="10.5" fill="#9a6700">
+    <text x="414" y="207">未填齐</text>
+    <text x="414" y="367">无 Key</text>
+    <text x="414" y="527">违反 / 超支</text>
+    <text x="414" y="687">无数据</text>
+    <text x="414" y="767">不可行</text>
+    <text x="414" y="847">放弃</text>
+    <text x="414" y="927">撤销</text>
+  </g>
+
+  <!-- 追问后回到输入 -->
+  <g stroke="#9a6700" stroke-width="1.2" fill="none" stroke-dasharray="5 4">
+    <path d="M665,190 L665,53 L414,53" marker-end="url(#ar-w)"/>
+  </g>
+  <text x="672" y="120" font-size="10.5" fill="#9a6700">补全后重新解析</text>
+
+  <text x="110" y="1000" font-size="11" fill="#57606a">图 4-1　一次请求的完整交互流程（左：主链路；右：异常与降级路径）</text>
+  <text x="110" y="1018" font-size="10.5" fill="#8a6d3b">说明：实线为主流程，虚线为异常/降级路径；所有分支的提示文案见报告 4.5 节空状态与异常处理表。</text>
+</svg>
