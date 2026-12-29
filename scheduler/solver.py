@@ -179,8 +179,13 @@ class Plan:
                 "must_unplaced": self.must_unplaced}
 
 
-def solve(prefs: Dict[str, Any], conn=None) -> Plan:
-    """主入口：偏好 JSON → 逐日时间轴方案。"""
+def solve(prefs: Dict[str, Any], conn=None,
+          trace: Optional[List[dict]] = None) -> Plan:
+    """主入口：偏好 JSON → 逐日时间轴方案。
+
+    trace 传入列表时，按步骤追加可展示的求解轨迹（候选筛选、打分、逐日装箱），
+    供 Web 端"运行轨迹"面板使用；不传则行为与之前完全一致。
+    """
     city_id = prefs.get("city_id") or ""
     if city_id not in CITY_IDS:
         raise ValueError(f"不支持的城市 city_id={city_id!r}（当前样本库：{'、'.join(CITY_IDS)}）")
@@ -208,6 +213,14 @@ def solve(prefs: Dict[str, Any], conn=None) -> Plan:
     meals_all = [s for s in sites if s.category == "餐饮"]
 
     remaining = sorted(attractions, key=lambda s: (-score(s, prefs), s.duration_min, s.poi_id))
+    if trace is not None:
+        trace.append({"step": "候选筛选", "total": len(sites), "kept": len(kept),
+                      "dropped": dropped, "int_cap": int_cap, "per_day": per_day,
+                      "meals": len(meals_all)})
+        trace.append({"step": "启发式打分", "total": len(remaining),
+                      "items": [{"name": s.name, "score": round(score(s, prefs), 2),
+                                 "tags": s.tags, "duration": s.duration_min}
+                                for s in remaining[:8]]})
     day_plans: List[DayPlan] = []
     warnings: List[str] = []
     used_meals: List[str] = []
@@ -245,6 +258,13 @@ def solve(prefs: Dict[str, Any], conn=None) -> Plan:
 
         chosen_ids = {s.poi_id for s in chosen}
         remaining = [s for s in remaining if s.poi_id not in chosen_ids]
+        if trace is not None:
+            trace.append({"step": "逐日装箱", "date": d.isoformat(),
+                          "weekday": WEEKDAY_CN[d.weekday()],
+                          "chosen": [s.name for s in chosen], "skipped": skipped,
+                          "limit": per_day,
+                          "intensity": sum(s.intensity for s in chosen),
+                          "int_cap": int_cap})
 
         result = schedule_day(d, chosen, prefs, meal) if chosen else {"items": [], "lunch": False}
         items = result["items"]

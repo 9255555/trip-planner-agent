@@ -28,17 +28,19 @@ PACE_LABEL = {
 
 
 def build(text: str = "", prefs: Optional[Dict[str, Any]] = None,
-          offline: bool = False) -> Dict[str, Any]:
+          offline: bool = False, trace: Optional[list] = None) -> Dict[str, Any]:
     """解析 + 澄清 + 排程 + 预算 + 校验。返回 dict，出错时带 error 与待追问。"""
     questions = []
     source = "prefs.json"
+    parse = None
     if prefs is None:
         from agent.clarify import run as clarify_run
-        res = clarify_run(text, use_llm=not offline)
-        prefs, questions, source = res["prefs"], res["questions"], res["source"]
-    out: Dict[str, Any] = {"source": source, "prefs": prefs, "questions": questions}
+        parse = clarify_run(text, use_llm=not offline)
+        prefs, questions, source = parse["prefs"], parse["questions"], parse["source"]
+    out: Dict[str, Any] = {"source": source, "prefs": prefs, "questions": questions,
+                           "parse": parse}
     try:
-        plan = solve(prefs)
+        plan = solve(prefs, trace=trace)
     except ValueError as exc:
         out["error"] = str(exc)
         return out
