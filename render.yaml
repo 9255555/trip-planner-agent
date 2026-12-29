@@ -5,6 +5,7 @@ services:
     name: trip-planner-agent
     runtime: python
     plan: free
+    region: singapore          # 离国内最近；若账号不支持可改成 oregon / frankfurt
     # 全项目只用 Python 标准库，不需要安装任何第三方包（requirements.txt 里的都是可选项）
     buildCommand: "echo stdlib-only-no-deps"
     startCommand: "python app.py"
