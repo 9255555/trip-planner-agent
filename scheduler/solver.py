@@ -12,7 +12,8 @@
 
 约束清单
 --------
-硬约束：闭馆日、开放时间窗、当日收工时间、单日景点上限（节奏）、单日体力上限、必去项
+硬约束：闭馆日、开放时间窗、当日收工时间、单日景点上限（节奏）、单日体力上限、
+        单段通勤阈值、必去项
 软约束：开放时间未核实（按到达即可入内假设）、需预约提示、门票未核实
 """
 from dataclasses import dataclass, field
@@ -21,11 +22,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from tools import db
 
-from .rules import (PACE_INTENSITY, PACE_SITES, Site, add_min, closed_reason,
-                    day_window, later, to_time, travel_leg, LUNCH_DEADLINE,
-                    LUNCH_FROM, WEEKDAY_CN, hhmm)
-
-CITY_IDS = ("luoyang", "nanjing")
+from .rules import (PACE_INTENSITY, PACE_SITES, MAX_SEGMENT_MIN, Site, add_min,
+                    closed_reason, day_window, later, to_time, travel_leg,
+                    LUNCH_DEADLINE, LUNCH_FROM, WEEKDAY_CN, hhmm)
 
 
 # ------------------------------------------------------------------ 读取候选
@@ -99,6 +98,8 @@ def schedule_day(d: date, chosen: List[Site], prefs: Dict[str, Any],
 
     for site in chosen:
         leg = travel_leg(prev, site)
+        if leg["minutes"] > MAX_SEGMENT_MIN:        # 单段通勤超阈值：这个点排不进来
+            return None
         arrive = add_min(cursor, leg["minutes"])
 
         # 到点先吃午饭：已经过 11:30，或这个点会跨过 13:30 的午饭截止线
@@ -108,12 +109,16 @@ def schedule_day(d: date, chosen: List[Site], prefs: Dict[str, Any],
             if arrive >= lunch_from or add_min(arrive, site.duration_min) > deadline:
                 lunch_start = later(arrive, lunch_from)
                 lunch_end = add_min(lunch_start, meal.duration_min)
+                meal_leg = travel_leg(prev, meal)
+                if meal_leg["minutes"] > MAX_SEGMENT_MIN:
+                    return None
                 note = "午餐" if lunch_start <= deadline else "午餐（偏晚）"
-                items.append(_item(meal, travel_leg(prev, meal), lunch_start, lunch_end,
-                                   note=note))
+                items.append(_item(meal, meal_leg, lunch_start, lunch_end, note=note))
                 lunch_done = True
                 prev, cursor = meal, lunch_end
                 leg = travel_leg(prev, site)
+                if leg["minutes"] > MAX_SEGMENT_MIN:
+                    return None
                 arrive = add_min(cursor, leg["minutes"])
 
         start_site = later(arrive, to_time(site.open_time))
@@ -131,15 +136,38 @@ def schedule_day(d: date, chosen: List[Site], prefs: Dict[str, Any],
     if meal and not lunch_done:
         lunch_start = later(cursor, to_time(LUNCH_FROM))
         lunch_end = add_min(lunch_start, meal.duration_min)
+        meal_leg = travel_leg(prev, meal)
+        if meal_leg["minutes"] > MAX_SEGMENT_MIN:
+            return None
         if lunch_end <= (end_t or lunch_end):
-            items.append(_item(meal, travel_leg(prev, meal), lunch_start, lunch_end,
-                               note="午餐（偏晚）"))
+            items.append(_item(meal, meal_leg, lunch_start, lunch_end, note="午餐（偏晚）"))
             lunch_done = True
 
     return {"items": items, "lunch": lunch_done}
 
 
 # ---------------------------------------------------------------------- 方案
+def _pack_day(d: date, remaining: List[Site], prefs: Dict[str, Any],
+              meal: Optional[Site], per_day: int,
+              int_cap: int) -> Tuple[List[Site], List[str]]:
+    """当日装箱：按得分顺序尝试插入，插不进（闭馆/体力/通勤/时间窗）就跳过该点。"""
+    chosen: List[Site] = []
+    skipped: List[str] = []
+    for site in remaining:
+        if len(chosen) >= per_day:
+            break
+        reason = closed_reason(site, d)
+        if reason:
+            skipped.append(f"{site.name}：{reason}")
+            continue
+        if sum(s.intensity for s in chosen) + site.intensity > int_cap:
+            continue
+        if schedule_day(d, chosen + [site], prefs, meal) is None:
+            continue
+        chosen.append(site)
+    return chosen, skipped
+
+
 @dataclass
 class DayPlan:
     date: str
@@ -187,8 +215,8 @@ def solve(prefs: Dict[str, Any], conn=None,
     供 Web 端"运行轨迹"面板使用；不传则行为与之前完全一致。
     """
     city_id = prefs.get("city_id") or ""
-    if city_id not in CITY_IDS:
-        raise ValueError(f"不支持的城市 city_id={city_id!r}（当前样本库：{'、'.join(CITY_IDS)}）")
+    if not city_id:
+        raise ValueError("偏好缺少 city_id，无法定位候选城市（先走 clarify 追问）")
     if not prefs.get("start_date") or not prefs.get("days"):
         raise ValueError("偏好缺少 start_date / days，无法排程（先走 clarify 追问）")
 
@@ -200,7 +228,8 @@ def solve(prefs: Dict[str, Any], conn=None,
         if own_conn:
             conn.close()
     if not sites:
-        raise ValueError("库内没有候选数据，请先执行 python -m tools.fetch_pois --all --offline")
+        # 城市是否支持由库内数据决定，不再靠硬编码白名单；缺数据时由上层自动建城后重试
+        raise ValueError(f"未建城：「{prefs.get('city') or city_id}」库内还没有候选 POI")
 
     pace = prefs.get("pace") or "normal"
     per_day = PACE_SITES.get(pace, 3)
@@ -232,29 +261,27 @@ def solve(prefs: Dict[str, Any], conn=None,
     for i in range(days):
         d = start + timedelta(days=i)
         open_meals = [m for m in meals_all if not closed_reason(m, d)]
-        meal = open_meals[i % len(open_meals)] if open_meals else None
-        if meal is None:
+        if open_meals:
+            # 午餐按天轮换；若某家餐厅离当天所有点都超过通勤阈值，换下一家再试
+            meal_order: List[Optional[Site]] = [
+                open_meals[(i + k) % len(open_meals)] for k in range(len(open_meals))]
+        else:
+            meal_order = [None]
             warnings.append(f"{d.isoformat()} 库内没有可用餐饮候选，午餐留空")
-        elif meal.poi_id in used_meals:
-            warnings.append(f"{d.isoformat()} 午餐沿用「{meal.name}」（库内餐饮候选仅 "
-                            f"{len(open_meals)} 家，可替换）")
-        if meal:
-            used_meals.append(meal.poi_id)
 
+        meal: Optional[Site] = None
         chosen: List[Site] = []
         skipped: List[str] = []
-        for site in remaining:
-            if len(chosen) >= per_day:
+        for meal_try in meal_order:
+            chosen, skipped = _pack_day(d, remaining, prefs, meal_try, per_day, int_cap)
+            meal = meal_try
+            if chosen:
                 break
-            reason = closed_reason(site, d)
-            if reason:
-                skipped.append(f"{site.name}：{reason}")
-                continue
-            if sum(s.intensity for s in chosen) + site.intensity > int_cap:
-                continue
-            if schedule_day(d, chosen + [site], prefs, meal) is None:
-                continue
-            chosen.append(site)
+        if meal:
+            if meal.poi_id in used_meals:
+                warnings.append(f"{d.isoformat()} 午餐沿用「{meal.name}」（库内餐饮候选仅 "
+                                f"{len(open_meals)} 家，可替换）")
+            used_meals.append(meal.poi_id)
 
         chosen_ids = {s.poi_id for s in chosen}
         remaining = [s for s in remaining if s.poi_id not in chosen_ids]

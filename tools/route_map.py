@@ -89,11 +89,13 @@ def make_maps(plan, out_dir: Optional[Path] = None) -> Dict[str, str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="生成单日路线图（调试用）")
-    ap.add_argument("--city", default="luoyang", choices=["luoyang", "nanjing"])
+    ap.add_argument("--city", default="luoyang", help="city_id，如 luoyang / 西安")
     ap.add_argument("--date", required=True)
     args = ap.parse_args()
     from scheduler.plan import build
-    plans = build(text=f"{args.date.replace('-', '年', 1)}洛阳", offline=True)
+    from .cities import city_name_for
+    plans = build(text=f"{args.date.replace('-', '年', 1)}{city_name_for(args.city)}",
+                  offline=True)
     if "plan" not in plans:
         raise SystemExit("排程失败")
     made = make_maps(plans["plan"])

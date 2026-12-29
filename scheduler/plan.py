@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from .budget import estimate
+from .budget import estimate, ticket_text
 from .rules import validate_plan
 from .solver import solve
 from tools import env
@@ -120,7 +120,7 @@ def render_markdown(result: Dict[str, Any], maps: Optional[Dict[str, str]] = Non
     L.append("")
     L.append("| 项目 | 金额 | 说明 |")
     L.append("|---|---|---|")
-    L.append(f"| 门票 | {budget['tickets']['known']:.0f} 元 | "
+    L.append(f"| 门票 | {ticket_text(budget)} | "
              f"{len(budget['tickets']['items'])} 个景点，"
              f"{len(budget['tickets']['unknown'])} 项未核实 |")
     L.append(f"| 餐饮 | {budget['meals']['amount']:.0f} 元 | "
@@ -159,15 +159,17 @@ def render_markdown(result: Dict[str, Any], maps: Optional[Dict[str, str]] = Non
 
     L.append("## 数据来源说明")
     L.append("")
-    L.append("- 门票、开放时间、闭馆日：`data/verify_*.csv` 人工核录（`verified=1` 表示已比对官网/政府页），"
+    L.append("- 门票、开放时间、闭馆日：洛阳/南京来自 `data/verify_*.csv` 人工核录"
+             "（`verified=1` 表示已比对官网/政府页）；库外城市由 `tools/city_bootstrap.py` "
+             "按需建城，开放时间取高德返回的营业时间（`verified=0`）。"
              "每行「来源（获取时间）」列即该 POI 的 `source_url` 域名与 `fetched_at`；"
              "未核实的字段在表中写「未核实」，不做估算。")
     L.append("- 通勤时长：未配置高德 Key 时按同城 25 分钟保守估算，表中标注「估算」。")
     L.append("- 餐饮与市内交通金额：可替换的估算参数，见 `scheduler/budget.py`。")
     L.append("- 本行程单由排程器生成，价格与开放时间不参与生成，只做引用。")
     L.append("")
-    L.append("> **AI 生成，仅供参考**：本行程单由智能体自动生成，价格与开放时间为人工核录数据"
-             "（未核实项已显式标注），出行前请以官方渠道实时信息为准。")
+    L.append("> **AI 生成，仅供参考**：本行程单由智能体自动生成，价格只来自人工核录数据、"
+             "开放时间来自核录表或高德检索结果（未核实项已显式标注），出行前请以官方渠道实时信息为准。")
     return "\n".join(L)
 
 

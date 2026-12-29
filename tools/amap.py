@@ -54,6 +54,48 @@ def _request(path: str, params: dict) -> ToolResult:
     return ToolResult.success(data, {"source_url": url, "fetched_at": now_iso()})
 
 
+def _text(v) -> str:
+    """高德缺字段时返回的是空数组 []，不是空串，统一成空字符串。"""
+    return v.strip() if isinstance(v, str) else ""
+
+
+def search_pois(keyword: str, city: str, limit: int = 25, page: int = 1,
+                sortrule: str = "distance", citylimit: bool = True) -> ToolResult:
+    """按关键词批量检索城市内的 POI（建城用；与 search_poi 的"只取第一条"区分）。
+
+    sortrule=distance 是按城市中心就近排序，比默认「综合排序」更容易覆盖到
+    市中心的名胜；仍会返回与关键词弱相关的条目，由调用方按 type 与评分过滤。
+    """
+    params = {
+        "keywords": keyword, "city": city, "citylimit": str(citylimit).lower(),
+        "offset": max(1, min(25, int(limit))), "page": max(1, int(page)),
+        "extensions": "all",
+    }
+    if sortrule:
+        params["sortrule"] = sortrule
+    res = _request("/place/text", params)
+    if not res.ok:
+        return res
+
+    pois = []
+    for p in res.data.get("pois") or []:
+        loc = _text(p.get("location")).split(",")
+        if len(loc) != 2 or not loc[0]:
+            continue
+        biz = p.get("biz_ext") if isinstance(p.get("biz_ext"), dict) else {}
+        pois.append({
+            "name": _text(p.get("name")),
+            "type": _text(p.get("type")),
+            "typecode": _text(p.get("typecode")),
+            "address": _text(p.get("address")) or None,
+            "lng": float(loc[0]), "lat": float(loc[1]),
+            "open_time": _text(biz.get("open_time")) or None,
+            "rating": _text(biz.get("rating")) or None,
+        })
+    count = int(res.data.get("count") or 0) if str(res.data.get("count", "")).isdigit() else 0
+    return ToolResult.success({"pois": pois, "count": count}, res.meta)
+
+
 def search_poi(keyword: str, city: str, citylimit: bool = True) -> ToolResult:
     """按关键词在城市内检索 POI，取第一条结果。"""
     res = _request("/place/text", {

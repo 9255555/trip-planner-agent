@@ -24,6 +24,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from tools.cities import CITY_ALIASES, city_id_for, city_name_for, normalize_city_name
+
 ROOT = Path(__file__).resolve().parent.parent
 PROMPT_PATH = ROOT / "agent" / "prompts" / "extract_prefs.txt"
 DATA = ROOT / "data"
@@ -40,7 +42,31 @@ FORBIDDEN_KEYS = ("price", "ticket_price", "tickets", "ticket", "open_time",
                   "close_time", "closed_days", "distance", "distance_km",
                   "rating", "popularity", "weather")
 
-CITY_ALIASES = {"洛阳": "luoyang", "南京": "nanjing"}
+# 城市名候选的排除词：这些词跟在"去/在"后面但不是城市
+_CITY_STOP = {
+    "我们", "你们", "他们", "自己", "朋友", "家人", "公司", "同事",
+    "明天", "后天", "下周", "周末", "春节", "元旦", "寒假", "暑假", "清明", "国庆",
+    "当地", "附近", "周边", "国内", "国外", "外地", "郊区", "那边", "这边",
+    "景区", "山里", "海边", "预算", "行程", "酒店", "机场", "高铁", "车站",
+}
+# 「去西安玩」「在成都吃」：去/到/在 之后、动词或标点之前的那段
+_CITY_LEAD = re.compile(
+    r"(?:去|到|在)\s*([\u4e00-\u9fa5]{2,6}?)(?=市|玩|旅游|旅行|自由行|出差|逛|转转|"
+    r"看看|待|呆|吃|住|，|,|。|\s|$)")
+_CITY_CITY = re.compile(r"([\u4e00-\u9fa5]{2,6})市")
+_CITY_BARE = re.compile(r"^([\u4e00-\u9fa5]{2,6}?)(?:玩|旅游|自由行|\s*[\d一二两三四五六七八九十]+\s*[天日])")
+
+
+def _extract_city(text: str) -> Optional[str]:
+    """从原文里定位城市名（不靠城市白名单，任意城市都能识别）。"""
+    for pattern in (_CITY_LEAD, _CITY_CITY, _CITY_BARE):
+        m = pattern.search(text or "")
+        if not m:
+            continue
+        name = normalize_city_name(m.group(1))
+        if len(name) >= 2 and name not in _CITY_STOP:
+            return name
+    return None
 
 # ---------------------------------------------------------------- 规则抽取用正则
 _DATE_RANGE = re.compile(
@@ -180,13 +206,27 @@ def empty_prefs() -> Dict[str, Any]:
 
 # ================================================================== 规则抽取层
 def _poi_names(city_id: Optional[str]) -> List[str]:
+    """必去/避雷的匹配锚点：人工核录城市读关键词清单，自动建城的城市读库里的景点名。"""
     if not city_id:
         return []
     path = DATA / f"keywords_{city_id}.json"
-    if not path.exists():
+    if path.exists():
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+        return [it["keyword"] for it in cfg.get("items", [])]
+    try:
+        from tools import db
+        if not Path(db.DB_PATH).exists():
+            return []
+        conn = db.connect()
+        try:
+            rows = conn.execute(
+                "SELECT name FROM poi WHERE city_id = ? AND category = '景点'",
+                (city_id,)).fetchall()
+            return [r["name"] for r in rows]
+        finally:
+            conn.close()
+    except Exception:
         return []
-    cfg = json.loads(path.read_text(encoding="utf-8"))
-    return [it["keyword"] for it in cfg.get("items", [])]
 
 
 def parse_by_rules(text: str) -> Dict[str, Any]:
@@ -198,6 +238,10 @@ def parse_by_rules(text: str) -> Dict[str, Any]:
         if name in t:
             p["city"], p["city_id"] = name, cid
             break
+    if not p["city"]:                      # 白名单外的新城市：按句式定位，不靠词表
+        name = _extract_city(t)
+        if name:
+            p["city"], p["city_id"] = name, city_id_for(name)
 
     m = _DATE_RANGE.search(t)
     if m:
@@ -291,15 +335,17 @@ def validate(raw: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str], List[dict]
             errors.append(f"拒绝字段 {k}：价格/营业时间/距离只能由 tools 层带 source_url 提供")
             raw.pop(k)
 
-    p["city"] = _clean_str(raw.get("city"))
+    p["city"] = normalize_city_name(_clean_str(raw.get("city")) or "")
     p["city_id"] = _clean_str(raw.get("city_id"))
     if p["city"] and not p["city_id"]:
-        p["city_id"] = CITY_ALIASES.get(p["city"])
+        p["city_id"] = city_id_for(p["city"])
     if not p["city"] and p["city_id"]:
-        p["city"] = next((n for n, c in CITY_ALIASES.items() if c == p["city_id"]), None)
-    if p["city_id"] and p["city_id"] not in CITY_ALIASES.values():
-        errors.append(f"不支持的城市 city_id={p['city_id']}，已清空")
-        p["city"] = p["city_id"] = None
+        p["city"] = city_name_for(p["city_id"])
+    if not p["city"]:
+        p["city"] = None
+    if p["city_id"] and p["city"]:
+        # 城市不限名单：city_id 只做库内主键，缺数据时由 tools.city_bootstrap 现建
+        p["city_id"] = city_id_for(p["city"]) or p["city_id"]
     p["origin"] = _clean_str(raw.get("origin"))
     p["start_date"] = _as_iso_date(raw.get("start_date"))
     p["end_date"] = _as_iso_date(raw.get("end_date"))

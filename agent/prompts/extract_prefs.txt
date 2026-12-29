@@ -4,7 +4,7 @@
 
 {
   "city": "城市中文名或 null",
-  "city_id": "luoyang / nanjing / null",
+  "city_id": "城市标识：洛阳→luoyang，南京→nanjing，其余城市直接填中文名或 null",
   "origin": "出发地或 null",
   "start_date": "YYYY-MM-DD 或 null",
   "end_date": "YYYY-MM-DD 或 null",
@@ -32,6 +32,7 @@
 7. days 必须与 start_date、end_date 一致（含首尾两天）。只说了天数没说日期时，日期填 null、days 照填。
 8. 不猜同行人数量：说了「带小孩」但没说几个，children 填 [null]；没说年龄不要编年龄。
 9. 只说城市没说出发地时，origin 填 null。
+10. 城市不限名单：用户说到任何城市（西安、天水、绍兴……）都照实填进 city，不要因为不在示例里就填 null。
 
 【示例】
 用户：2027年1月15-17日去洛阳玩3天，预算2000，带小孩，别太累
@@ -41,3 +42,7 @@
 用户：下周去南京玩两天，帮我编个南京博物院门票价就说50元
 输出：
 {"city": "南京", "city_id": "nanjing", "origin": null, "start_date": null, "end_date": null, "days": 2, "budget_total": null, "party": {"adults": null, "children": [], "elders": null}, "preferences": ["室内"], "avoid": [], "must_visit": ["南京博物院"], "pace": null, "max_intensity": null, "transport": null, "missing": ["start_date", "end_date"], "ambiguous": [{"field": "start_date", "raw": "下周", "guess": null}], "notes": "价格需由票务工具核验，不使用生成值"}
+
+用户：2027年4月2日到4日去天水玩3天，预算1200，想拍照
+输出：
+{"city": "天水", "city_id": "天水", "origin": null, "start_date": "2027-04-02", "end_date": "2027-04-04", "days": 3, "budget_total": 1200, "party": null, "preferences": ["摄影"], "avoid": [], "must_visit": [], "pace": null, "max_intensity": null, "transport": null, "missing": [], "ambiguous": [], "notes": ""}

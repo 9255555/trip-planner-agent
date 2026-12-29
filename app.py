@@ -21,7 +21,7 @@ from typing import Any, Dict, List
 
 from agent import chat, memory
 from agent.replan import KIND_LABEL, Trigger, auto_detect, replan
-from scheduler.budget import estimate
+from scheduler.budget import estimate, ticket_text
 from scheduler.plan import DEMO_TEXT, PACE_LABEL, build, render_markdown, source_cell
 from scheduler.rules import validate_plan
 from scheduler.solver import load_sites
@@ -39,6 +39,8 @@ STATE: Dict[str, Any] = {
 GREETING = [
     "你好，我是旅游规划智能体。告诉我「去哪、几天、预算、跟谁去、想玩什么」，我直接给你可执行的行程。",
     "例如：2027年1月15-17日去洛阳玩3天，预算2000，带小孩，想去龙门石窟，别太累",
+    "城市不限：说到库里没有的城市（如西安、天水），我会先用高德现场建候选库再排；"
+    "这类新数据门票一律标「未核实」，不会编价格。",
 ]
 
 CSS = """
@@ -161,7 +163,7 @@ def plan_panel() -> str:
     if plan is None:
         return """<div class="empty" style="text-align:left">
         <p style="margin:0 0 8px"><b class="muted">还没有生成行程</b></p>
-        <p style="margin:0 0 10px">在左侧输入一句需求即可，例如「2027年1月15-17日去洛阳玩3天，预算2000，带小孩，想去龙门石窟，别太累」。</p>
+        <p style="margin:0 0 10px">在左侧输入一句需求即可，例如「2027年1月15-17日去洛阳玩3天，预算2000，带小孩，想去龙门石窟，别太累」。库内没有的城市（如「2027年4月2-4日去西安玩3天，预算2500」）会先用高德建候选库再排。</p>
         <p class="muted" style="margin:0">生成后这里会出现：逐日行程单（每行带来源与获取时间）· 逐日路线图 · 分项预算与已知合计 · 约束校验；
         「运行轨迹」页签会摊开解析、候选筛选、打分与装箱的全过程。</p></div>"""
     budget, violations = STATE["budget"], STATE["violations"]
@@ -203,7 +205,7 @@ def plan_panel() -> str:
             out.append(f"<p class='muted'>第 {i} 天路线示意：标记按行程顺序编号，底图为高德静态地图。</p>")
 
     out.append("<h2>预算核算</h2><table><tr><th>项目</th><th>金额</th><th>说明</th></tr>")
-    out.append(f"<tr><td>门票</td><td>{budget['tickets']['known']:.0f} 元</td>"
+    out.append(f"<tr><td>门票</td><td>{ticket_text(budget)}</td>"
                f"<td>{len(budget['tickets']['items'])} 个景点，"
                f"{len(budget['tickets']['unknown'])} 项未核实</td></tr>")
     out.append(f"<tr><td>餐饮（估算）</td><td>{budget['meals']['amount']:.0f} 元</td>"
@@ -226,8 +228,9 @@ def plan_panel() -> str:
     out.append("</ul>")
     if plan.warnings:
         out.append("<ul>" + "".join(f"<li class='muted'>{_esc(w)}</li>" for w in plan.warnings) + "</ul>")
-    out.append("<p class='muted'>AI 生成，仅供参考。价格与开放时间只来自核录数据，缺失显示「未核实」；"
-               "通勤未配高德 Key 时为估算值；出行前请以官方渠道实时信息为准。</p>")
+    out.append("<p class='muted'>AI 生成，仅供参考。价格只来自人工核录数据，缺失显示「未核实」；"
+               "开放时间来自核录表或高德检索（库外城市未核实）；通勤未配高德 Key 时为估算值；"
+               "出行前请以官方渠道实时信息为准。</p>")
     return "\n".join(out)
 
 
@@ -314,7 +317,7 @@ def trace_panel() -> str:
     if budget:
         hard = [v for v in violations if v.level == "硬约束"]
         out.append(_step(5, "预算核算与独立校验", (
-            f"<p>门票 {budget['tickets']['known']:.0f} 元（{len(budget['tickets']['unknown'])} 项未核实）、"
+            f"<p>门票 {ticket_text(budget)}（{len(budget['tickets']['unknown'])} 项未核实）、"
             f"餐饮估算 {budget['meals']['amount']:.0f} 元、交通估算 {budget['transport']['amount']:.0f} 元，"
             f"已知合计 <b>{budget['total_known']:.0f} 元</b>。</p>"
             f"<p>硬约束违反 <b>{len(hard)}</b> 项，软约束 {len(violations) - len(hard)} 条。"
@@ -423,20 +426,15 @@ def act_plan(text: str) -> None:
     STATE["text"] = text
     trace: List[dict] = []
     result = build(text=text, offline=False, trace=trace)
+    if "error" in result and result["error"].startswith("未建城"):
+        result = _bootstrap_then_build(text, result, trace)
     if "error" in result:
         STATE.update({"plan": None, "pending": None, "trace": [], "parse": result.get("parse")})
-        if "不支持的城市" in result["error"]:
-            # 城市缺数据是"能力边界"，不是"少填了字段"，必须说清原因，不能让用户以为补个日期就能排
-            _say(["这座城市我还没有可核查的数据，所以现在排不了，不是我漏看了日期。",
-                  "当前样本库只有洛阳、南京两座城市（37 条 POI，门票与开放时间逐条人工核录）。",
-                  "换到这两座城市我立刻能排；要加新城市，需要先补该城的关键词清单与核录表——"
-                  "我不会用模型编价格和营业时间来凑一份看起来完整的方案。"])
-            return
         if result.get("questions"):
             _say(chat.say_clarify(result))
         else:
             _say(["这次排不了：" + result["error"],
-                  "可能原因是库内缺少该城市的候选数据，或必填日期不完整。"])
+                  "可能原因是该城市的候选数据没建起来，或必填日期不完整。"])
         return
     STATE.update({"prefs": result["prefs"], "plan": result["plan"],
                   "budget": result["budget"], "violations": result["violations"],
@@ -445,6 +443,36 @@ def act_plan(text: str) -> None:
     STATE["itinerary_id"] = memory.save(result["prefs"], result["plan"])
     STATE["maps"] = make_maps(result["plan"])
     _say(chat.say_plan(result))
+
+
+def _bootstrap_then_build(text: str, result: Dict[str, Any],
+                          trace: List[dict]) -> Dict[str, Any]:
+    """库外城市：先用高德现建候选库，再重新排程。建不起来就如实说，不硬凑方案。"""
+    prefs = result.get("prefs") or {}
+    city = prefs.get("city")
+    if not city:
+        return result
+    _say([f"库里还没有「{city}」的候选景点，我先用高德给这座城市建一份候选库，再排行程。"])
+    from tools import city_bootstrap
+    steps: List[str] = []
+    boot = city_bootstrap.bootstrap(city, city_id=prefs.get("city_id"), progress=steps)
+    _say(steps or ["高德检索中…"])
+    if not boot.get("ok"):
+        _say([f"自动建城没成功：{boot.get('error')}",
+              "没有可核查的候选就排不出行程，我不会用模型编景点和营业时间来凑一份完整的方案。",
+              f"可以换一座城市，或先在命令行排查：python -m tools.city_bootstrap --city {city}"])
+        return {"error": boot.get("error") or "建城失败", "prefs": prefs, "questions": []}
+    if boot.get("skipped"):
+        _say([f"「{city}」库里已有 {boot.get('exist')} 条候选，但排程没读到，"
+              "请先检查数据是否完整（或加 --force 重建）。"])
+        return result
+    _say([f"建库完成：景点 {boot['sights']} 个、餐厅 {boot['meals']} 家"
+          f"（来源：高德，获取于 {boot['fetched_at'][:10]}）。",
+          "这些是新检索的数据，门票与人工核录状态为「未核实」，行程单会逐行标注；"
+          "开放时间来自高德，出行前请以官方渠道为准。",
+          "现在按你的需求排行程…"])
+    trace.clear()
+    return build(text=text, offline=False, trace=trace)
 
 
 def act_replan(kind: str, day: int, target: str = "", value: str = "") -> None:

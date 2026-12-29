@@ -20,6 +20,14 @@ def person_count(prefs: Dict[str, Any]) -> Tuple[int, bool]:
     return max(1, persons), adults is None
 
 
+def ticket_text(budget: Dict[str, Any]) -> str:
+    """门票合计的对外说法：一个核录价都没拿到时不说「0 元」，直接说未核实。"""
+    t = budget["tickets"]
+    if t["known"] or not t["unknown"]:
+        return f"{t['known']:.0f} 元"
+    return "未核实"
+
+
 def estimate(plan, prefs: Dict[str, Any]) -> Dict[str, Any]:
     persons, persons_estimated = person_count(prefs)
 

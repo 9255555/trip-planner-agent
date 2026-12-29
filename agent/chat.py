@@ -57,7 +57,8 @@ def route(text: str, has_plan: bool, has_pending: bool,
         return {"intent": "replan", "kind": "add_poi", "day": day, "target": hit[0]}
     if ADD.search(t) and not hit:
         return {"intent": "reject",
-                "text": "库内没有你要加的景点。当前支持：" + "、".join(city_names) + "。"}
+                "text": "这句里我没认出库内已有的景点（当前：" + "、".join(city_names)
+                        + "）。要加的点如果还没入库，先说清城市和日期，我建好候选库后再加。"}
     return {"intent": "plan", "text": t}
 
 
