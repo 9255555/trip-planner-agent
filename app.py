@@ -772,6 +772,26 @@ def ensure_db() -> None:
             import_verify.run(city_id)
         except Exception as exc:                  # 核录表缺失时保留骨架，不阻塞启动
             print(f"  [跳过核录] {city_id}: {exc}")
+        if _fill_coords(city_id):
+            print(f"  [坐标] {city_id}: 已用高德回填，通勤按真实路线计算")
+
+
+def _fill_coords(city_id: str) -> bool:
+    """有 AMAP_KEY 时给离线骨架补坐标；失败不影响启动（通勤退回估算）。
+
+    没有坐标时排程会退回"同城 25 分钟估算"，演示数字与报告对不上（如洛阳 930 vs 955），
+    所以部署端也要把这一步做掉。
+    """
+    from tools import env
+    if not env.get("AMAP_KEY"):
+        return False
+    try:
+        from tools import fetch_pois
+        fetch_pois.run(city_id, offline=False)
+        return True
+    except Exception as exc:
+        print(f"  [坐标] {city_id}: 回填失败，按估算通勤继续（{exc}）")
+        return False
 
 
 def main() -> None:
