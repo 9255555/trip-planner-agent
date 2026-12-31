@@ -22,3 +22,5 @@ output/
 .idea/
 .vscode/
 .DS_Store
+
+data/route_cache.json

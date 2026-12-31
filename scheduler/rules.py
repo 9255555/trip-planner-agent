@@ -115,15 +115,60 @@ def closed_reason(site: Site, d: date) -> Optional[str]:
     return None
 
 
+def _route_cache_path():
+    from pathlib import Path
+    return Path(__file__).resolve().parent.parent / "data" / "route_cache.json"
+
+
+_ROUTE_CACHE: Dict[str, Any] = {}
+
+
+def _cache_load() -> Dict[str, Any]:
+    global _ROUTE_CACHE
+    if _ROUTE_CACHE:
+        return _ROUTE_CACHE
+    try:
+        import json
+        _ROUTE_CACHE = json.loads(_route_cache_path().read_text(encoding="utf-8"))
+    except Exception:
+        _ROUTE_CACHE = {}
+    return _ROUTE_CACHE
+
+
+def _cache_put(key: str, value: Dict[str, Any]) -> None:
+    import json
+    cache = _cache_load()
+    cache[key] = value
+    try:
+        _route_cache_path().write_text(
+            json.dumps(cache, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def travel_leg(prev: Optional[Site], nxt: Site) -> Dict[str, Any]:
-    """两点通勤。有坐标且配了 Key 才走真实路线，否则估算并标记。"""
+    """两点通勤。有坐标且配了 Key 才走真实路线，否则估算并标记。
+
+    取到的结果会写进 data/route_cache.json 复用：高德驾车时长含实时路况，
+    同一方案早晚跑会差出几十分钟，演示与报告数字就对不上了。缓存键是坐标对，
+    值里带抓取时间与来源，可追溯；删掉该文件即可重新按当前路况采集。
+    """
     if prev is None:
         return {"minutes": 0, "estimated": True, "note": "当日首站，不计通勤"}
     if prev.lat and prev.lng and nxt.lat and nxt.lng:
+        key = f"{prev.lng:.5f},{prev.lat:.5f}->{nxt.lng:.5f},{nxt.lat:.5f}"
+        hit = _cache_load().get(key)
+        if hit:
+            return {"minutes": int(hit["minutes"]), "estimated": False,
+                    "note": "高德驾车路线（缓存）", "source_url": hit.get("source_url", "")}
         try:
             from tools import amap
             res = amap.driving_route((prev.lng, prev.lat), (nxt.lng, nxt.lat))
             if res.ok:
+                _cache_put(key, {"minutes": int(res.data["duration_min"]),
+                                 "distance_m": res.data.get("distance_m"),
+                                 "source_url": res.meta.get("source_url", ""),
+                                 "fetched_at": res.meta.get("fetched_at", "")})
                 return {"minutes": int(res.data["duration_min"]), "estimated": False,
                         "note": "高德驾车路线", "source_url": res.meta.get("source_url", "")}
         except Exception:

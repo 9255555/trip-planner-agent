@@ -163,6 +163,13 @@ def _pack_day(d: date, remaining: List[Site], prefs: Dict[str, Any],
         if sum(s.intensity for s in chosen) + site.intensity > int_cap:
             continue
         if schedule_day(d, chosen + [site], prefs, meal) is None:
+            # 必去项不能被"午餐排不进去"连坐：允许当天不排午餐再试一次，
+            # 否则晚高峰路况一变（如龙门石窟→餐厅 89 分钟）就会把用户点名要去的点整条丢掉。
+            if site.name in (prefs.get("must_visit") or []) and \
+                    schedule_day(d, chosen + [site], prefs, None) is not None:
+                chosen.append(site)
+                skipped.append(f"{site.name}：为保证必去项，当日午餐留空")
+                continue
             continue
         chosen.append(site)
     return chosen, skipped
@@ -294,6 +301,10 @@ def solve(prefs: Dict[str, Any], conn=None,
                           "int_cap": int_cap})
 
         result = schedule_day(d, chosen, prefs, meal) if chosen else {"items": [], "lunch": False}
+        if result is None:                     # 含必去项时允许放弃当日午餐（见 _pack_day 注释）
+            result = schedule_day(d, chosen, prefs, None)
+            if result is not None:
+                warnings.append(f"{d.isoformat()} 为保证必去项，当日午餐留空")
         items = result["items"]
         dp = DayPlan(
             date=d.isoformat(), weekday=WEEKDAY_CN[d.weekday()], items=items,
